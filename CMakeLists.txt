@@ -16,6 +16,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # No C++ modules: skip the dependency scan CMake runs on C++20 by default.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
+# clang assembles .asm without the preprocessor, then warns that CMake's -D,
+# -M and -O flags go unused. Preprocess it, as it would a .S file.
+string(APPEND CMAKE_ASM_FLAGS " -x assembler-with-cpp")
+
 set(Architecture ${CMAKE_SYSTEM_PROCESSOR})
 set(SupportedArchitectures i586 x86_64)
 

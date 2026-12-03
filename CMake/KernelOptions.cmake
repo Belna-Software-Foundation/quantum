@@ -34,6 +34,7 @@ target_compile_options(
     -fno-threadsafe-statics
     -nostdinc++
     -nostdlibinc
+    -masm=intel  # Inline assembly is Intel syntax, like the .asm files.
   >
   -fno-pic
   -fno-pie

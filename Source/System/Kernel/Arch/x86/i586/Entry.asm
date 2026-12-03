@@ -1,13 +1,14 @@
-// KernelVirtualBase must match Kernel.ld and Layout.hpp.
-#define KernelVirtualBase 0xC0000000
-#define Physical(Symbol) ((Symbol) - KernelVirtualBase)
+.intel_syntax noprefix
 
-#define PagePresent  (1 << 0)
-#define PageWritable (1 << 1)
-#define PageLarge    (1 << 7)
-#define ControlRegister0Paging        (1 << 31)
-#define ControlRegister0WriteProtect  (1 << 16)
-#define ControlRegister4PageSizeExtensions (1 << 4)
+// KernelVirtualBase must match Kernel.ld and Layout.hpp.
+.set KernelVirtualBase, 0xC0000000
+
+.set PagePresent, 1 << 0
+.set PageWritable, 1 << 1
+.set PageLarge, 1 << 7
+.set ControlRegister0Paging, 1 << 31
+.set ControlRegister0WriteProtect, 1 << 16
+.set ControlRegister4PageSizeExtensions, 1 << 4
 
 .section .boot.text, "ax"
 .code32
@@ -16,20 +17,20 @@
 
 KernelEntry:
   cli
-  mov %eax, %edi
-  mov %ebx, %esi
+  mov edi, eax
+  mov esi, ebx
 
-  mov $Physical(BootPageDirectory), %eax
-  mov %eax, %cr3
-  mov %cr4, %eax
-  or $ControlRegister4PageSizeExtensions, %eax
-  mov %eax, %cr4
-  mov %cr0, %eax
-  or $(ControlRegister0Paging | ControlRegister0WriteProtect), %eax
-  mov %eax, %cr0
+  mov eax, offset BootPageDirectory - KernelVirtualBase
+  mov cr3, eax
+  mov eax, cr4
+  or eax, ControlRegister4PageSizeExtensions
+  mov cr4, eax
+  mov eax, cr0
+  or eax, ControlRegister0Paging | ControlRegister0WriteProtect
+  mov cr0, eax
 
-  mov $HigherHalfEntry, %eax
-  jmp *%eax
+  mov eax, offset HigherHalfEntry
+  jmp eax
 
   .size KernelEntry, . - KernelEntry
 
@@ -37,11 +38,11 @@ KernelEntry:
   .type HigherHalfEntry, @function
 
 HigherHalfEntry:
-  mov $BootStackTop, %esp
-  xor %ebp, %ebp
-  sub $8, %esp            // Keep the stack 16-byte aligned at the call.
-  push %esi               // bootInformation
-  push %edi               // bootloaderMagic
+  mov esp, offset BootStackTop
+  xor ebp, ebp
+  sub esp, 8              // Keep the stack 16-byte aligned at the call.
+  push esi                // bootInformation
+  push edi                // bootloaderMagic
   call Main
 
 .LHaltForever:

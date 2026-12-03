@@ -4,7 +4,7 @@
 # BootImage         bootable ISO at Build/<Preset>/Quantum.iso (BIOS GRUB;
 #                   also UEFI where GRUB's EFI files are installed).
 
-add_library(Multiboot2Header OBJECT Multiboot2/Multiboot2Header.S)
+add_library(Multiboot2Header OBJECT Multiboot2/Multiboot2Header.asm)
 
 find_program(GrubMakeRescue NAMES grub-mkrescue grub2-mkrescue)
 

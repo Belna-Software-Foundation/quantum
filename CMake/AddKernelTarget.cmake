@@ -1,7 +1,7 @@
 # AddKernelTarget(
 #     NAME          Kernel
 #     LINKER_SCRIPT Arch/x86/x86_64/Kernel.ld
-#     SOURCES       Main.cpp Arch/x86/x86_64/Entry.S
+#     SOURCES       Main.cpp Arch/x86/x86_64/Entry.asm
 #     LIBRARIES     KernelLibrary Multiboot2Header
 # )
 #

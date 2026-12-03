@@ -1,5 +1,5 @@
 /* x86_64 kernel image: loaded at 1 MiB physical, runs at -2 GiB virtual.
-   KernelVirtualBase must match Entry.S and Layout.hpp. */
+   KernelVirtualBase must match Entry.asm and Layout.hpp. */
 
 ENTRY(KernelEntry)
 
