@@ -1,0 +1,95 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 28,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "Base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/Build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "i586",
+      "hidden": true,
+      "inherits": "Base",
+      "toolchainFile": "${sourceDir}/Toolchains/i586.cmake"
+    },
+    {
+      "name": "x86_64",
+      "hidden": true,
+      "inherits": "Base",
+      "toolchainFile": "${sourceDir}/Toolchains/x86_64.cmake"
+    },
+    {
+      "name": "Debug",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "Release",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "i586-Debug",
+      "displayName": "i586 Debug",
+      "inherits": [
+        "i586",
+        "Debug"
+      ]
+    },
+    {
+      "name": "i586-Release",
+      "displayName": "i586 Release",
+      "inherits": [
+        "i586",
+        "Release"
+      ]
+    },
+    {
+      "name": "x86_64-Debug",
+      "displayName": "x86_64 Debug",
+      "inherits": [
+        "x86_64",
+        "Debug"
+      ]
+    },
+    {
+      "name": "x86_64-Release",
+      "displayName": "x86_64 Release",
+      "inherits": [
+        "x86_64",
+        "Release"
+      ]
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "i586-Debug",
+      "configurePreset": "i586-Debug"
+    },
+    {
+      "name": "i586-Release",
+      "configurePreset": "i586-Release"
+    },
+    {
+      "name": "x86_64-Debug",
+      "configurePreset": "x86_64-Debug"
+    },
+    {
+      "name": "x86_64-Release",
+      "configurePreset": "x86_64-Release"
+    }
+  ]
+}

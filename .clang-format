@@ -1,0 +1,54 @@
+# Quantum style: 2-space indent, attached braces everywhere, 80 columns.
+# Namespace bodies and access modifiers are indented.
+# Needs clang-format 16 or newer.
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++20
+
+ColumnLimit: 80
+IndentWidth: 2
+ContinuationIndentWidth: 2
+UseTab: Never
+
+BreakBeforeBraces: Attach
+NamespaceIndentation: All
+WrapNamespaceBodyWithEmptyLines: Never
+IndentExternBlock: Indent
+IndentAccessModifiers: true
+IndentRequiresClause: true
+RequiresClausePosition: OwnLine
+IndentCaseLabels: true
+
+AlignAfterOpenBracket: BlockIndent
+BinPackArguments: false
+BinPackParameters: false
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+
+BreakBeforeBinaryOperators: None
+BreakConstructorInitializers: BeforeColon
+PackConstructorInitializers: NextLine
+ConstructorInitializerIndentWidth: 2
+BreakTemplateDeclarations: Yes
+SpaceAfterTemplateKeyword: false
+
+# Wrap parameters before putting a return type on its own line.
+PenaltyReturnTypeOnItsOwnLine: 1000
+
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortBlocksOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Inline
+
+PointerAlignment: Left
+ReferenceAlignment: Left
+QualifierAlignment: Leave
+
+AlignTrailingComments: true
+FixNamespaceComments: false
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve
+InsertNewlineAtEOF: true
+MaxEmptyLinesToKeep: 1

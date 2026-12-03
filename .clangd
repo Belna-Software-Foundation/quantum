@@ -1,0 +1,3 @@
+# Point this at whichever preset you are working in.
+CompileFlags:
+  CompilationDatabase: Build/x86_64-Debug
