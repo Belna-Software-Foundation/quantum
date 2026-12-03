@@ -3,7 +3,7 @@
 #include <Types.hpp>
 
 namespace Kernel {
-  enum class KernelError : UInt32 {
+  enum class Error : UInt32 {
     InvalidArgument = 1,
     OutOfMemory,
     NotFound,

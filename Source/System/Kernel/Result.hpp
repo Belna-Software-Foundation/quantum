@@ -1,11 +1,11 @@
 #pragma once
 
-#include <KernelError.hpp>
+#include <Error.hpp>
 #include <TypeTraits.hpp>
 #include <Utility.hpp>
 
 namespace Kernel {
-  template<typename ValueType, typename ErrorType = KernelError>
+  template<typename ValueType, typename ErrorType = Error>
   class [[nodiscard]] Result {
     public:
       [[nodiscard]] static constexpr Result Success(ValueType value) {
