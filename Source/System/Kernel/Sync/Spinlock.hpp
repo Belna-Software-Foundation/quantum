@@ -1,0 +1,46 @@
+/**
+ * @file System/Kernel/Sync/Spinlock.hpp
+ * @brief A spinlock that disables interrupts while held.
+ * @author Brandon Belna (bbelna@aol.com)
+ * @copyright Copyright 2026 Belna Software Foundation.
+ *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ */
+
+#pragma once
+
+#include <Types.hpp>
+
+namespace Kernel {
+  /**
+   * @brief A busy-waiting lock that also disables interrupts while held, so
+   *        it can be taken from interrupt handlers.
+   * @details Not recursive: taking a lock the processor already holds
+   *          deadlocks.
+   */
+  class Spinlock {
+    public:
+      /**
+       * @brief Disables interrupts, then spins until the lock is acquired.
+       * @details Saves whether interrupts were enabled, for `Unlock()` to
+       *          restore.
+       */
+      void Lock();
+
+      /**
+       * @brief Releases the lock, then re-enables interrupts if they were
+       *        enabled when `Lock()` was called.
+       */
+      void Unlock();
+
+    private:
+      /**
+       * @brief `1` while the lock is held, `0` when free. Accessed atomically.
+       */
+      UInt32 Locked = 0;
+      /**
+       * @brief Whether interrupts were enabled before the holder's `Lock()`.
+       * @details Written only by the holder, after acquiring the lock.
+       */
+      bool InterruptsWereEnabled = false;
+  };
+}

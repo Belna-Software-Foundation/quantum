@@ -1,28 +1,31 @@
 #!/usr/bin/env bash
-# Build a preset and boot it in QEMU with COM1 on this terminal.
+# Build a preset and boot it in a QEMU window, with COM1 on this terminal.
 #
-#   Scripts/Run.sh [Preset] [--debug] [--no-build] [-- extra QEMU arguments]
+#   Scripts/Run.sh [Preset] [options] [-- extra QEMU arguments]
 #
-#   Preset   i586-Debug, i586-Release, x86_64-Debug (default), x86_64-Release
-#   --debug  start halted with a GDB server on localhost:1234
-#            (gdb Build/<Preset>/Source/System/Kernel/Kernel.elf
-#               -ex 'target remote :1234')
+#   Preset      i586-Debug (default), i586-Release
+#   --debug     start halted with a GDB server on localhost:1234
+#               (gdb Build/<Preset>/Source/System/Kernel/Kernel.elf
+#                  -ex 'target remote :1234')
+#   --headless  no QEMU window; serial output only (for SSH sessions)
 #   --no-build  boot the existing image without building first
 #               (Scripts/Build.sh --run uses this)
 #
-# Stop QEMU with Ctrl-C.
+# Stop QEMU by closing its window or with Ctrl-C here.
 
 set -euo pipefail
 
 RootDirectory="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-Preset="x86_64-Debug"
+Preset="i586-Debug"
 DebugArguments=()
+DisplayArguments=()
 ExtraArguments=()
 Build=true
 
 while (($#)); do
   case "$1" in
     --debug) DebugArguments=(-s -S); shift ;;
+    --headless) DisplayArguments=(-display none); shift ;;
     --no-build) Build=false; shift ;;
     --) shift; ExtraArguments=("$@"); break ;;
     -*) echo "Unknown option: $1" >&2; exit 2 ;;
@@ -32,7 +35,6 @@ done
 
 case "$Preset" in
   i586-*) Emulator=(qemu-system-i386 -cpu pentium) ;;
-  x86_64-*) Emulator=(qemu-system-x86_64) ;;
   *) echo "Unknown preset: $Preset" >&2; exit 2 ;;
 esac
 
@@ -50,7 +52,7 @@ exec "${Emulator[@]}" \
   -m 128M \
   -cdrom "Build/$Preset/Quantum.iso" \
   -serial stdio \
-  -display none \
+  "${DisplayArguments[@]}" \
   -no-reboot \
   -no-shutdown \
   "${DebugArguments[@]}" \

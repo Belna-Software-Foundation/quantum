@@ -1,0 +1,79 @@
+# Quantum
+
+Quantum is a hobby operating system: a freestanding C++20 kernel for 32-bit x86
+(i586), booted by GRUB through Multiboot2. It is mid-rewrite; most of the
+existing code is the memory subsystem (buddy page allocator, per-CPU page
+cache, slab caches, heap).
+
+**Read `Docs/CodingStyle.md` before writing or changing code.** It is the style
+guide, and every rule in it applies. The rules people miss most often:
+
+- A blank line between kinds of statement (declarations, a run of checks, an
+  update, a control statement, a `return`).
+- An exiting guard (`Panic`, `return`, `continue`, `break`) puts the rest of the
+  block in an `else`. Guards in a row become one `if` / `else if` / `else` chain.
+- Multi-line conditions open with `if (`, take one operand per line with the
+  operator at the end, and close with `) {` on its own line.
+- Designated initializers (`{.Name = ..., .ObjectSize = ...}`) put one member
+  per line, with the braces on their own lines, even when they would fit on
+  one line.
+- PascalCase data members, `Get` getters, a space before brace initializers
+  (`Foo {1}`), Doxygen file headers.
+
+## Build and test
+
+```sh
+Scripts/Build.sh                 # configure + build i586-Debug
+Scripts/Build.sh --all           # i586-Debug and i586-Release
+Scripts/Build.sh --run           # build and boot in a QEMU window (serial on terminal)
+Scripts/Run.sh --headless        # boot without a window, serial only
+Scripts/Test.sh                  # host tests: host-64, host-32, host-tsan
+Scripts/Test.sh host-64 -- Slab  # one configuration, tests whose names match
+```
+
+Kernel builds go to `Build/<Preset>`, and host tests to
+`Build/Tests/<Configuration>`. Before calling a change done, build both i586
+presets and run `Scripts/Test.sh`, which covers all three configurations. A
+class template that nothing instantiates is not fully checked by the compiler,
+so give new templates a host test.
+
+## Layout
+
+- `Source/System/Kernel/`: the kernel. Includes are rooted here
+  (`<Memory/PageAllocator.hpp>`).
+  - `Arch/x86/`: code valid on every x86 subarch. `Arch/x86/i586/`: i586-only
+    code, the entry point (`Entry.asm`) and the linker script (`Kernel.ld`).
+  - `Memory/`, `Sync/`: portable subsystems, all in namespace `Kernel`.
+  - `Tests/`: a separate CMake project of host tests. `Framework/` is the test
+    framework, `Host/` holds the tests, and `Host/Fakes/` has host
+    implementations of the `Arch` functions.
+  - `CMake/`: the kernel's own CMake helpers. The memory source list shared with
+    the tests is `CMake/KernelMemorySources.cmake`.
+- `Source/System/Boot/`: builds the GRUB ISO. `Source/Tools/`: host tools.
+- `Toolchains/i586.cmake`: the clang cross toolchain (`i586-unknown-none-elf`,
+  linked with `ld.lld`, LTO with `llvm-ar`).
+
+## Architecture rules
+
+- Portable code calls architecture code only as `Arch::...`. `Kernel/Arch.hpp`
+  is the only place that picks the architecture (`QUANTUM_ARCH_X86` →
+  `namespace Kernel::Arch { using namespace x86; }`). Its umbrella header
+  exposes only `Cpu`, `CurrentCpu`, `PhysicalMemory` and `Serial`. Port I/O and
+  `Layout` stay x86-internal.
+- There is no x86_64 port; it will come back later as amd64.
+- The kernel builds everything except `Main.cpp` and `Entry.asm` into static
+  libraries, so code that nothing references stays out of the image.
+- Physical memory zones are `Dma`, `Normal` and `HighMem`.
+- No global constructors run; global kernel objects must be
+  constant-initialized.
+
+## Working in this repo
+
+- Don't run clang-format over whole files. `.clang-format` doesn't describe
+  the multi-line condition layout, and it reflows hand-formatted code. Format
+  only the lines you change, or format by hand.
+- Keep refactors behavior-neutral. If you find a bug while refactoring, report
+  it rather than fixing it inside the refactor.
+- The editor uses clangd (see `.clangd`). Kernel sources use
+  `Build/i586-Debug`, and `Tests/` uses `Build/Tests/host-64`. That database
+  exists only after `Scripts/Test.sh` has run once.

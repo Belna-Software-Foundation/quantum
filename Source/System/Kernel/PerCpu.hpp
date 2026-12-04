@@ -1,0 +1,25 @@
+/**
+ * @file System/Kernel/PerCpu.hpp
+ * @brief Per-processor kernel data.
+ * @author Brandon Belna (bbelna@aol.com)
+ * @copyright Copyright 2026 Belna Software Foundation.
+ *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ */
+
+#pragma once
+
+#include <Types.hpp>
+
+namespace Kernel {
+  /** @brief Per-CPU arrays are sized for this many processors. */
+  inline constexpr UInt32 MaximumCpuCount = 32;
+
+  /**
+   * @brief Data owned by one processor.
+   * @details Grows as subsystems add per-CPU state.
+   */
+  struct PerCpu {
+      /** @brief This processor's index in per-CPU arrays. */
+      UInt32 Index = 0;
+  };
+}

@@ -3,29 +3,30 @@
 #
 #   Scripts/Build.sh [Preset...] [options] [-- extra QEMU arguments]
 #
-#   Preset         i586-Debug, i586-Release, x86_64-Debug (default),
-#                  x86_64-Release
-#   -a, --all      build all four presets
+#   Preset         i586-Debug (default), i586-Release
+#   -a, --all      build every preset
 #   -c, --clean    delete Build/<Preset> first and configure from scratch
 #   -r, --run      boot the build in QEMU afterwards (one preset only)
 #   -d, --debug    like --run, but start halted with a GDB server on :1234
+#   --headless     with --run or --debug: no QEMU window, serial output only
 #   -v, --verbose  show full compiler command lines
 #   -h, --help     show this help
 #
 # Examples:
-#   Scripts/Build.sh                      # build x86_64-Debug
+#   Scripts/Build.sh                      # build i586-Debug
 #   Scripts/Build.sh i586-Debug --run     # build and boot i586
 #   Scripts/Build.sh --all --clean        # fresh build of everything
 
 set -euo pipefail
 
 RootDirectory="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-AllPresets=(i586-Debug i586-Release x86_64-Debug x86_64-Release)
+AllPresets=(i586-Debug i586-Release)
 
 Presets=()
 Clean=false
 Run=false
 Debug=false
+Headless=false
 Verbose=false
 ExtraArguments=()
 
@@ -39,6 +40,7 @@ while (($#)); do
     -c|--clean) Clean=true ;;
     -r|--run|-run) Run=true ;;
     -d|--debug) Run=true; Debug=true ;;
+    --headless) Headless=true ;;
     -v|--verbose) Verbose=true ;;
     -h|--help) ShowHelp; exit 0 ;;
     --) shift; ExtraArguments=("$@"); break ;;
@@ -56,7 +58,7 @@ while (($#)); do
 done
 
 if ((${#Presets[@]} == 0)); then
-  Presets=(x86_64-Debug)
+  Presets=(i586-Debug)
 fi
 
 if $Run && ((${#Presets[@]} != 1)); then
@@ -91,6 +93,10 @@ if $Run; then
 
   if $Debug; then
     RunArguments+=(--debug)
+  fi
+
+  if $Headless; then
+    RunArguments+=(--headless)
   fi
 
   exec Scripts/Run.sh "${RunArguments[@]}" -- "${ExtraArguments[@]}"

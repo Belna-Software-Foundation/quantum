@@ -18,6 +18,10 @@ if(NOT DEFINED CMAKE_LINKER)
   set(CMAKE_LINKER ld.lld)
 endif()
 
+# LTO puts LLVM bitcode in static libraries; only llvm-ar indexes it.
+set(CMAKE_AR llvm-ar)
+set(CMAKE_RANLIB llvm-ranlib)
+
 set(CMAKE_CXX_COMPILER_TARGET ${TargetTriple})
 set(CMAKE_ASM_COMPILER_TARGET ${TargetTriple})
 

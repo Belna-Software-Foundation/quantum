@@ -1,15 +1,42 @@
-# Everything except the entry point goes into one static library, so code that
-# nothing references yet is left out of the image.
+# The kernel image: Main.cpp and the entry code, linked against two static
+# libraries, so code that nothing references yet is left out of the image.
+#
+# KernelMemory   memory management, shared with the host tests
+#                (CMake/KernelMemorySources.cmake)
+# KernelLibrary  everything else, kernel-only: the arch code, the seams' real
+#                implementations, and the C/C++ runtime pieces
 
-# Arch.hpp selects the arch's headers; this selects its sources.
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/CMake)
+include(KernelOptions)
+include(AddKernelTarget)
+include(KernelMemorySources)
+
+add_library(KernelMemory STATIC ${KernelMemorySources})
+target_link_libraries(KernelMemory PUBLIC KernelOptions)
+
+# Arch.hpp selects the arch's headers; this selects its sources. Code in x86/
+# is valid on every x86 subarch.
 if(ArchitectureFamily STREQUAL x86)
-  set(ArchSources Arch/x86/Serial.cpp)
+  set(ArchSources
+    Arch/x86/Cpu.cpp
+    Arch/x86/CurrentCpu.cpp
+    Arch/x86/Serial.cpp
+  )
+endif()
+
+if(Architecture STREQUAL i586)
+  list(APPEND ArchSources
+    Arch/x86/i586/Cpu.cpp
+    Arch/x86/i586/Memory/PhysicalMemory.cpp
+  )
 endif()
 
 add_library(
   KernelLibrary STATIC
   CompilerSupport.cpp
-  Memory/PageAllocator.cpp
+  New.cpp
+  Panic.cpp
+  Sync/Spinlock.cpp
   ${ArchSources}
 )
 target_link_libraries(KernelLibrary PUBLIC KernelOptions)
@@ -24,6 +51,7 @@ AddKernelTarget(
     Main.cpp
     ${VariantDirectory}/Entry.asm
   LIBRARIES
+    KernelMemory
     KernelLibrary
     Multiboot2Header
 )

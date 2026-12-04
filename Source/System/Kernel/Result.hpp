@@ -1,34 +1,73 @@
+/**
+ * @file System/Kernel/Result.hpp
+ * @brief `Result`: a value or an error, for fallible kernel operations.
+ * @author Brandon Belna (bbelna@aol.com)
+ * @copyright Copyright 2026 Belna Software Foundation.
+ *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ */
+
 #pragma once
 
 #include <Error.hpp>
+#include <New.hpp>
 #include <TypeTraits.hpp>
 #include <Utility.hpp>
 
 namespace Kernel {
+  /**
+   * @brief Holds either a value of `ValueType` or an error of `ErrorType`.
+   * @details Created with `Success()` or `Failure()`. Reading the value of a
+   *          failed result, or the error of a successful one, traps.
+   * @tparam ValueType The type of the value on success.
+   * @tparam ErrorType The type of the error on failure.
+   */
   template<typename ValueType, typename ErrorType = Error>
   class [[nodiscard]] Result {
     public:
+      /**
+       * @brief Creates a successful result holding a value.
+       * @param value The value to hold.
+       * @return A result holding `value`.
+       */
       [[nodiscard]] static constexpr Result Success(ValueType value) {
-        return Result(SuccessTag{}, Move(value));
+        return Result(SuccessTag {}, Move(value));
       }
 
+      /**
+       * @brief Creates a failed result holding an error.
+       * @param error The error to hold.
+       * @return A result holding `error`.
+       */
       [[nodiscard]] static constexpr Result Failure(ErrorType error) {
-        return Result(FailureTag{}, Move(error));
+        return Result(FailureTag {}, Move(error));
       }
 
-      Result(const Result& other) : hasValue(other.hasValue) {
+      /**
+       * @brief Copies the value or error of another result.
+       * @param other The result to copy.
+       */
+      Result(const Result& other) : HoldsValue(other.HoldsValue) {
         ConstructFrom(other);
       }
 
-      Result(Result&& other) : hasValue(other.hasValue) {
+      /**
+       * @brief Moves the value or error out of another result.
+       * @param other The result to move from.
+       */
+      Result(Result&& other) : HoldsValue(other.HoldsValue) {
         ConstructFrom(Move(other));
       }
 
+      /**
+       * @brief Destroys the held value or error, then copies `other`'s.
+       * @param other The result to copy.
+       * @return This result.
+       */
       Result& operator=(const Result& other) {
         if (this != AddressOf(other)) {
           Destroy();
 
-          hasValue = other.hasValue;
+          HoldsValue = other.HoldsValue;
 
           ConstructFrom(other);
         }
@@ -36,11 +75,16 @@ namespace Kernel {
         return *this;
       }
 
+      /**
+       * @brief Destroys the held value or error, then moves in `other`'s.
+       * @param other The result to move from.
+       * @return This result.
+       */
       Result& operator=(Result&& other) {
         if (this != AddressOf(other)) {
           Destroy();
 
-          hasValue = other.hasValue;
+          HoldsValue = other.HoldsValue;
 
           ConstructFrom(Move(other));
         }
@@ -53,131 +97,230 @@ namespace Kernel {
                  IsTriviallyDestructible<ErrorType>)
       = default;
 
+      /**
+       * @brief Destroys the held value or error.
+       * @details Used only when `ValueType` or `ErrorType` is not trivially
+       *          destructible; otherwise the destructor is defaulted.
+       */
       ~Result() {
         Destroy();
       }
 
+      /**
+       * @brief Tells whether the result holds a value.
+       * @return `true` on success.
+       */
       [[nodiscard]] constexpr bool HasValue() const {
-        return hasValue;
+        return HoldsValue;
       }
 
+      /**
+       * @brief Tells whether the result holds an error.
+       * @return `true` on failure.
+       */
       [[nodiscard]] constexpr bool HasError() const {
-        return !hasValue;
+        return !HoldsValue;
       }
 
+      /**
+       * @brief Tells whether the result holds a value.
+       * @return `true` on success.
+       */
       [[nodiscard]] constexpr explicit operator bool() const {
-        return hasValue;
+        return HoldsValue;
       }
 
+      /**
+       * @brief Returns the held value. Traps if the result holds an error.
+       * @return The value.
+       */
       [[nodiscard]] constexpr ValueType& GetValue() & {
         RequireValue();
 
-        return value;
+        return Value;
       }
 
+      /**
+       * @brief Returns the held value. Traps if the result holds an error.
+       * @return The value.
+       */
       [[nodiscard]] constexpr const ValueType& GetValue() const& {
         RequireValue();
 
-        return value;
+        return Value;
       }
 
+      /**
+       * @brief Moves the held value out of an rvalue result. Traps if the
+       *        result holds an error.
+       * @return The value, as an rvalue reference.
+       */
       [[nodiscard]] constexpr ValueType&& GetValue() && {
         RequireValue();
 
-        return Move(value);
+        return Move(Value);
       }
 
+      /**
+       * @brief Returns the held error. Traps if the result holds a value.
+       * @return The error.
+       */
       [[nodiscard]] constexpr const ErrorType& GetError() const {
         RequireError();
 
-        return error;
+        return ErrorCode;
       }
 
     private:
+      /** @brief Selects the private constructor that holds a value. */
       struct SuccessTag {};
 
+      /** @brief Selects the private constructor that holds an error. */
       struct FailureTag {};
 
+      /**
+       * @brief Creates a result holding a value; used by `Success()`.
+       * @param value The value to move in.
+       */
       constexpr Result(SuccessTag, ValueType&& value)
-        : value(Move(value)), hasValue(true) {}
+        : Value(Move(value)), HoldsValue(true) {}
 
+      /**
+       * @brief Creates a result holding an error; used by `Failure()`.
+       * @param error The error to move in.
+       */
       constexpr Result(FailureTag, ErrorType&& error)
-        : error(Move(error)), hasValue(false) {}
+        : ErrorCode(Move(error)), HoldsValue(false) {}
 
+      /**
+       * @brief Constructs this result's value or error from other's.
+       * @details `HoldsValue` must already be set to `other`'s. Nothing may be
+       *          alive in the union.
+       * @tparam OtherType A reference to `Result`: copies from an lvalue, moves
+       *         from an rvalue.
+       * @param other The result to copy or move from.
+       */
       template<typename OtherType>
       void ConstructFrom(OtherType&& other) {
-        if (hasValue) {
-          new (AddressOf(value)) ValueType(Forward<OtherType>(other).value);
+        if (HoldsValue) {
+          new (AddressOf(Value)) ValueType(Forward<OtherType>(other).Value);
         } else {
-          new (AddressOf(error)) ErrorType(Forward<OtherType>(other).error);
+          new (AddressOf(ErrorCode))
+            ErrorType(Forward<OtherType>(other).ErrorCode);
         }
       }
 
+      /** @brief Destroys whichever of `Value` or `ErrorCode` is alive. */
       void Destroy() {
-        if (hasValue) {
-          value.~ValueType();
+        if (HoldsValue) {
+          Value.~ValueType();
         } else {
-          error.~ErrorType();
+          ErrorCode.~ErrorType();
         }
       }
 
+      /** @brief Traps unless the result holds a value. */
       constexpr void RequireValue() const {
-        if (!hasValue) {
+        if (!HoldsValue) {
           __builtin_trap();
         }
       }
 
+      /** @brief Traps unless the result holds an error. */
       constexpr void RequireError() const {
-        if (hasValue) {
+        if (HoldsValue) {
           __builtin_trap();
         }
       }
 
       union {
-          ValueType value;
-          ErrorType error;
+          /** @brief The value; alive when `HoldsValue` is `true`. */
+          ValueType Value;
+          /** @brief The error; alive when `HoldsValue` is `false`. */
+          ErrorType ErrorCode;
       };
-      bool hasValue;
+      /**
+       * @brief Whether the union holds `Value` (`true`) or `ErrorCode`
+       *        (`false`).
+       */
+      bool HoldsValue;
   };
 
+  /**
+   * @brief A `Result` for operations that produce no value: success, or an
+   *        error of `ErrorType`.
+   * @tparam ErrorType The type of the error on failure.
+   */
   template<typename ErrorType>
   class [[nodiscard]] Result<void, ErrorType> {
     public:
+      /**
+       * @brief Creates a successful result.
+       * @return A result holding no error.
+       */
       [[nodiscard]] static constexpr Result Success() {
         return Result();
       }
 
+      /**
+       * @brief Creates a failed result holding an error.
+       * @param error The error to hold.
+       * @return A result holding `error`.
+       */
       [[nodiscard]] static constexpr Result Failure(ErrorType error) {
         return Result(Move(error));
       }
 
+      /**
+       * @brief Tells whether the operation succeeded.
+       * @return `true` on success.
+       */
       [[nodiscard]] constexpr bool HasValue() const {
-        return !hasError;
+        return !HoldsError;
       }
 
+      /**
+       * @brief Tells whether the result holds an error.
+       * @return `true` on failure.
+       */
       [[nodiscard]] constexpr bool HasError() const {
-        return hasError;
+        return HoldsError;
       }
 
+      /**
+       * @brief Tells whether the operation succeeded.
+       * @return `true` on success.
+       */
       [[nodiscard]] constexpr explicit operator bool() const {
-        return !hasError;
+        return !HoldsError;
       }
 
+      /**
+       * @brief Returns the held error. Traps if the result is a success.
+       * @return The error.
+       */
       [[nodiscard]] constexpr const ErrorType& GetError() const {
-        if (!hasError) {
+        if (!HoldsError) {
           __builtin_trap();
+        } else {
+          return ErrorCode;
         }
-
-        return error;
       }
 
     private:
-      ErrorType error;
-      bool hasError;
+      /** @brief The error; value-initialized and unused on success. */
+      ErrorType ErrorCode;
+      /** @brief Whether the result holds an error. */
+      bool HoldsError;
 
-      constexpr Result() : error(), hasError(false) {}
+      /** @brief Creates a successful result; used by `Success()`. */
+      constexpr Result() : ErrorCode(), HoldsError(false) {}
 
+      /**
+       * @brief Creates a result holding an error; used by `Failure()`.
+       * @param error The error to move in.
+       */
       constexpr explicit Result(ErrorType&& error)
-        : error(Move(error)), hasError(true) {}
+        : ErrorCode(Move(error)), HoldsError(true) {}
   };
 }

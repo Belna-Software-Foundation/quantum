@@ -1,0 +1,25 @@
+/**
+ * @file System/Kernel/Arch/x86/i586/Cpu.cpp
+ * @brief i586-specific processor primitives.
+ * @author Brandon Belna (bbelna@aol.com)
+ * @copyright Copyright 2026 Belna Software Foundation.
+ *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ */
+
+#include <Arch/x86/Cpu.hpp>
+#include <Types.hpp>
+
+namespace Kernel::Arch::x86 {
+  namespace {
+    /** @brief The interrupt enable flag (`IF`) in `EFLAGS`. */
+    constexpr UInt32 FlagsInterruptEnable = 1 << 9;
+  }
+
+  bool AreInterruptsEnabled() {
+    UInt32 flags;
+
+    asm volatile("pushfd\n\tpop %0" : "=r"(flags) : : "memory");
+
+    return (flags & FlagsInterruptEnable) != 0;
+  }
+}

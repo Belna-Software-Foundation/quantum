@@ -1,0 +1,89 @@
+# Host tests: the kernel's memory management code built for Linux with the
+# host compiler and sanitizers, linked against fakes for the hardware seams.
+# A separate project from the kernel's, since it needs the host compiler, not
+# the cross toolchain. Scripts/Test.sh configures one build per configuration.
+
+cmake_minimum_required(VERSION 3.28)
+project(QuantumTests LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+set(HostBits 64 CACHE STRING "Host word size to build for: 32 or 64.")
+set(Sanitizers "address,undefined" CACHE STRING "-fsanitize= list, or empty.")
+
+cmake_path(SET KernelDirectory NORMALIZE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+list(APPEND CMAKE_MODULE_PATH ${KernelDirectory}/CMake)
+
+# The memory code is built as for the i586 kernel, only hosted.
+set(Architecture i586)
+
+add_library(HostOptions INTERFACE)
+# Tests use the kernel's include root: <Tests/Framework/Test.hpp>.
+target_include_directories(HostOptions INTERFACE ${KernelDirectory})
+target_compile_definitions(
+  HostOptions INTERFACE
+  QUANTUM_ARCH_X86
+  QUANTUM_ARCH_I586
+  QUANTUM_DEBUG  # The tests exercise the debug-build checks.
+)
+target_compile_options(
+  HostOptions INTERFACE
+  -m${HostBits}
+  -O1
+  -g
+  -fno-omit-frame-pointer
+  -Wall
+  -Wextra
+)
+target_link_options(HostOptions INTERFACE -m${HostBits})
+
+if(Sanitizers)
+  target_compile_options(
+    HostOptions INTERFACE
+    -fsanitize=${Sanitizers}
+    -fno-sanitize-recover=all
+  )
+  target_link_options(HostOptions INTERFACE -fsanitize=${Sanitizers})
+endif()
+
+# Stand-ins for the hardware seams, swapped in at link time.
+add_library(
+  HostFakes STATIC
+  Host/Fakes/Cpu.cpp
+  Host/Fakes/CurrentCpu.cpp
+  Host/Fakes/Panic.cpp
+  Host/Fakes/PhysicalMemory.cpp
+  Host/Fakes/Spinlock.cpp
+)
+target_link_libraries(HostFakes PUBLIC HostOptions)
+
+include(KernelMemorySources)
+list(TRANSFORM KernelMemorySources PREPEND ${KernelDirectory}/)
+
+add_library(KernelMemory STATIC ${KernelMemorySources})
+target_link_libraries(KernelMemory PUBLIC HostOptions HostFakes)
+
+add_library(TestFramework STATIC Framework/TestRunner.cpp)
+target_link_libraries(TestFramework PUBLIC HostOptions)
+
+# Tests are compiled into the executable, not a library: nothing references
+# them by name, so an archive would leave them out.
+add_executable(
+  HostTests
+  Host/Main.cpp
+  Host/Arch/CurrentCpuTests.cpp
+  Host/Arch/PhysicalMemoryTests.cpp
+  Host/Framework/TestFrameworkTests.cpp
+  Host/Memory/HeapTests.cpp
+  Host/Memory/PageAllocatorInitializationTests.cpp
+  Host/Memory/PageAllocatorStressTests.cpp
+  Host/Memory/PageAllocatorTests.cpp
+  Host/Memory/PageCacheTests.cpp
+  Host/Memory/SlabCacheTests.cpp
+  Host/Memory/TypesTests.cpp
+  Host/Sync/SpinlockTests.cpp
+)
+target_link_libraries(HostTests PRIVATE KernelMemory TestFramework)

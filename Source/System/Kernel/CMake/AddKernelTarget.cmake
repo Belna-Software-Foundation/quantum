@@ -1,7 +1,7 @@
 # AddKernelTarget(
 #     NAME          Kernel
-#     LINKER_SCRIPT Arch/x86/x86_64/Kernel.ld
-#     SOURCES       Main.cpp Arch/x86/x86_64/Entry.asm
+#     LINKER_SCRIPT Arch/x86/i586/Kernel.ld
+#     SOURCES       Main.cpp Arch/x86/i586/Entry.asm
 #     LIBRARIES     KernelLibrary Multiboot2Header
 # )
 #
@@ -10,7 +10,7 @@
 # checked for a valid Multiboot2 header after every link.
 
 find_program(GrubFile NAMES grub-file grub2-file)
-set(CMakeScriptDirectory ${CMAKE_CURRENT_LIST_DIR})
+set(KernelCMakeDirectory ${CMAKE_CURRENT_LIST_DIR})
 
 function(AddKernelTarget)
   cmake_parse_arguments(
@@ -58,7 +58,7 @@ function(AddKernelTarget)
         ${CMAKE_COMMAND}
         -D GrubFile=${GrubFile}
         -D KernelImage=$<TARGET_FILE:${Argument_NAME}>
-        -P ${CMakeScriptDirectory}/CheckMultiboot2.cmake
+        -P ${KernelCMakeDirectory}/CheckMultiboot2.cmake
       VERBATIM
     )
   endif()

@@ -4,7 +4,7 @@ if(NOT CMAKE_TOOLCHAIN_FILE)
   message(
     FATAL_ERROR
     "No cross toolchain selected. "
-    "Configure with a preset, e.g. `cmake --preset x86_64-Debug`."
+    "Configure with a preset, e.g. `cmake --preset i586-Debug`."
   )
 endif()
 
@@ -21,7 +21,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 string(APPEND CMAKE_ASM_FLAGS " -x assembler-with-cpp")
 
 set(Architecture ${CMAKE_SYSTEM_PROCESSOR})
-set(SupportedArchitectures i586 x86_64)
+set(SupportedArchitectures i586)
 
 if(NOT Architecture IN_LIST SupportedArchitectures)
   message(
@@ -33,13 +33,13 @@ endif()
 
 # The arch family names the folder under Source/System/Kernel/Arch/ and the
 # Kernel::Arch namespace; Architecture names the variant within it.
-if(Architecture STREQUAL i586 OR Architecture STREQUAL x86_64)
+if(Architecture STREQUAL i586)
   set(ArchitectureFamily x86)
 endif()
 
+# CMake/ holds helpers for the whole tree; each project keeps its own
+# helpers in its own CMake/ folder.
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/CMake)
-include(KernelOptions)
-include(AddKernelTarget)
 include(HostTools)
 
 # One CMakeLists.txt per project. Source/Tools is a separate host-side

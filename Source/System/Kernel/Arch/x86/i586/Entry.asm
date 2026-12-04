@@ -1,3 +1,19 @@
+/**
+ * @file System/Kernel/Arch/x86/i586/Entry.asm
+ * @brief i586 kernel entry: enables paging and calls `Main` in the higher half.
+ * @details The bootloader jumps to `KernelEntry` in 32-bit protected mode with
+ *          paging off. `KernelEntry` loads `BootPageDirectory`, which maps the
+ *          first 16 MiB of physical memory with 4 MiB pages both at `0` and at
+ *          `KernelVirtualBase`, turns on paging, and jumps to
+ *          `HigherHalfEntry`. That sets up `BootStack` and calls
+ *          `Main(bootloaderMagic, bootInformation)` with the values the
+ *          bootloader left in `EAX` and `EBX`, then halts forever if `Main`
+ *          returns.
+ * @author Brandon Belna (bbelna@aol.com)
+ * @copyright Copyright 2026 Belna Software Foundation.
+ *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ */
+
 .intel_syntax noprefix
 
 // KernelVirtualBase must match Kernel.ld and Layout.hpp.

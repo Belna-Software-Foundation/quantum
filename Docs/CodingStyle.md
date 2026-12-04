@@ -1,0 +1,383 @@
+# Quantum Coding Style
+
+The goal is code that is clean and easy to read. When a rule here and
+readability disagree, readability wins, and the rule should be fixed.
+
+`.clang-format` handles the basics (indentation, braces, column limit, include
+order) but does not produce the whole layout described here, in particular the
+multi-line conditions. Format by hand, or let clang-format touch only the lines
+you changed. Running it over a whole file reflows code that is already right.
+
+## Files
+
+- C++ is plain `.hpp` / `.cpp`; no C++20 modules. Headers use `#pragma once`.
+- One public type per header, and the header is named after it, in PascalCase
+  (`PageAllocator.hpp`).
+- Each project folder (`Source/System/Kernel`, `Source/System/Boot`, ...) is its
+  own codebase. Includes are rooted at that folder: `<Result.hpp>`,
+  `<Memory/PageAllocator.hpp>`. A project uses another only through its public
+  headers.
+- Every `.hpp`, `.cpp`, `.asm` and `.ld` file starts with a header block:
+
+  ```cpp
+  /**
+   * @file System/Kernel/Memory/PageCache.hpp
+   * @brief Per-CPU caches of free single pages in front of the `PageAllocator`.
+   * @author Brandon Belna (bbelna@aol.com)
+   * @copyright Copyright 2026 Belna Software Foundation.
+   *            Licensed under GNU GPL v2. See LICENSE.md for details.
+   */
+  ```
+
+  The `@file` path is relative to `Source/`.
+
+## Includes
+
+One block, sorted alphabetically ignoring case, with no blank lines inside it.
+A file that also uses standard headers lists those first, then a blank line,
+then Quantum headers. clang-format enforces this.
+
+```cpp
+#include <cstring>
+#include <vector>
+
+#include <Memory/SlabCache.hpp>
+#include <Tests/Framework/Test.hpp>
+```
+
+## Namespaces
+
+- Namespaces do not mirror folders. All portable kernel code is directly in
+  `Kernel`, with no subsystem namespaces. Put the context in the type name
+  instead: `MemoryManager`, not `Memory::Manager`.
+- Avoid bare generic type names such as `Object`, `Lock`, `Entry`, `Table` or
+  `Handle`.
+- File-local helpers go in an anonymous namespace; shared implementation
+  helpers go in `Kernel::Detail`.
+- Architecture code lives in `Kernel::Arch::<arch>` (today `Kernel::Arch::x86`)
+  and is always called as `Arch::...` from portable code. Only `Kernel/Arch.hpp`
+  chooses the architecture.
+- Userland libraries each get one top-level namespace, named for the kit, with
+  no prefix: `Interface`, `Storage`, `App`.
+- Namespace bodies are indented, with no blank line after the opening brace or
+  before the closing one, and no `// namespace` comment on the closing brace.
+
+## Naming
+
+| Thing | Style | Example |
+|---|---|---|
+| Types, enums, enum values | PascalCase | `PageAllocator`, `MemoryZone::HighMem` |
+| Functions and methods | PascalCase | `AllocatePages()` |
+| Data members, public or private | PascalCase | `page->Next`, `cpu.Lock` |
+| Constants (`constexpr`) | PascalCase | `MaximumOrder`, `DmaZoneEnd` |
+| Locals and parameters | camelCase | `frameEnd`, `highestZone` |
+| Mutable namespace-scope variables | camelCase | `kernelHeap` |
+| Template type parameters | PascalCase ending in `Type` | `ValueType`, `ErrorType` |
+| Macros | `Q_` + SCREAMING_CASE | `Q_ALWAYS_INLINE` |
+| Build defines | `QUANTUM_` + SCREAMING_CASE | `QUANTUM_ARCH_X86`, `QUANTUM_DEBUG` |
+
+- Spell words out (`PortInputOutput`, `ControlRegister0Paging`). Established
+  short forms such as `Arch`, `Cpu` and `Dma` are fine.
+- Getters start with `Get` (`GetFreePageCount()`, `GetValue()`). Predicates use
+  `Is` or `Has` (`IsFree()`, `HasValue()`); conversions use `To` or `From`
+  (`ToAddress()`, `FromPointer()`).
+- A data member may not share its name with a type or method in scope. C++
+  forbids `PageCache PageCache;`, though clang accepts it without a word. Rename
+  one of them: `BlockState State`, `ConstructorFunction Constructor`.
+
+## Formatting
+
+- 2-space indent, no tabs, 80 columns.
+- Attached braces everywhere: `if (...) {`, `class Foo {`, `void F() {`.
+- Access modifiers are indented inside the class, and members one level further.
+- `public` before `private`.
+- `Type* name` and `Type& name`: the `*` and `&` belong to the type.
+- Always use braces, even for a one-statement body. Only empty functions and
+  blocks may sit on one line.
+- Brace initializers have a space before the brace:
+
+  ```cpp
+  constexpr PageFrameNumber LowMemoryEnd {(1024 * 1024) >> PageShift};
+  live.push_back(Allocation {page, order});
+  return BootMemoryMap {};
+  ```
+
+- Designated initializers always put one member per line, with the braces on
+  lines of their own and no comma after the last member, even when everything
+  would fit on one line:
+
+  ```cpp
+  cache.Initialize(
+    {
+      .Name = "Test",
+      .ObjectSize = 64,
+      .Magazines = &memory.Magazines
+    },
+    memory.Cache
+  );
+  ```
+
+  not
+
+  ```cpp
+  cache.Initialize(
+    {.Name = "Test", .ObjectSize = 64, .Magazines = &memory.Magazines},
+    memory.Cache
+  );
+  ```
+
+  Positional brace initializers stay on one line when they fit
+  (`Allocation {page, order}`), and otherwise take one element per line the
+  same way.
+
+### Blank lines between kinds of statement
+
+Statements that do the same kind of thing are grouped. A blank line separates
+one kind from the next: declarations, a run of checks, a run of updates to an
+object, a call that does the work, a control statement, a `return`.
+
+```cpp
+Expect(widget->Magic == 0x5749'4447);
+Expect(widget->Uses == 1);
+
+widgets[index] = widget;
+```
+
+not
+
+```cpp
+Expect(widget->Magic == 0x5749'4447);
+Expect(widget->Uses == 1);
+widgets[index] = widget;
+```
+
+- A run of checks (`Expect`, `Assert`, `ExpectPanic`) always has a blank line
+  before and after it, except at the start or end of a block. A single check
+  between two actions is a run of its own:
+
+  ```cpp
+  lock.Lock();
+
+  Expect(!Arch::AreInterruptsEnabled());
+
+  lock.Unlock();
+  ```
+
+- `if`, `for`, `while` and `switch` statements always have a blank line before
+  and after them, except at the start or end of a block.
+- A `return` gets a blank line before it unless it is the only statement in its
+  block.
+- Never put a blank line right after an opening brace or right before a closing
+  one.
+
+```cpp
+CpuPages& cpu = GetCurrentCpuPages();
+SpinlockGuard guard(cpu.Lock);
+UInt32 zone = IndexOf(page->Zone);
+
+Push(cpu, *page);
+
+if (cpu.Counts[zone] > HighWatermark) {
+  Flush(cpu, zone, BatchSize);
+}
+```
+
+### Multi-line conditions
+
+A condition that fits on one line stays on one line. Otherwise, open the
+parenthesis at the end of the line, put each operand on its own line indented
+one level, keep the operator at the end of the line, and close with `) {` on a
+line of its own:
+
+```cpp
+if (
+  objects >= MinimumObjectsPerSlab &&
+  waste * WasteDivisor <= slabBytes
+) {
+```
+
+A nested group opens its parenthesis at the end of a line and closes it on a
+line of its own:
+
+```cpp
+if (
+  page.Owner == this && (
+    page.IsAllocated() || page.Has(Page::Cached)
+  )
+) {
+```
+
+A condition with a single operand that doesn't fit uses the same layout. Break
+a long expression before a `.`, never by splitting a short argument list across
+lines:
+
+```cpp
+if (
+  owned[GetFrame(memory.Allocator, page).GetValue()]
+    .exchange(true)
+) {
+```
+
+not
+
+```cpp
+if (owned[GetFrame(memory.Allocator, page).GetValue()].exchange(
+      true
+    )) {
+```
+
+The same layout applies to `else if` and `while`, and to a `for` header that
+doesn't fit, with each clause on its own line:
+
+```cpp
+for (
+  const Magazine* magazine = FullMagazines;
+  magazine != nullptr;
+  magazine = magazine->Next
+) {
+```
+
+### Other long lines
+
+- Calls and declarations that don't fit put one argument per line, with the
+  closing parenthesis on its own line:
+
+  ```cpp
+  ForEachUncoveredRange(
+    usable,
+    excluded,
+    [&](PageFrameNumber start, PageFrameNumber end) {
+      AddFreeRange(start, end);
+    }
+  );
+  ```
+
+- A long ternary puts `?` and `:` at the start of their lines:
+
+  ```cpp
+  Page* page = order == 0
+    ? Pages->AllocatePage()
+    : Pages->GetAllocator().AllocatePages(order);
+  ```
+
+- A long assignment breaks after the `=`:
+
+  ```cpp
+  PageFrameNumber frame =
+    Pages->GetAllocator().GetDatabase().GetFrame(*page);
+  ```
+
+- A long chain of calls breaks before a `.` and indents the continuation one
+  level, never by splitting a short argument list:
+
+  ```cpp
+  PhysicalAddress start = allocator.GetDatabase().GetFrame(*first)
+    .ToAddress();
+  ```
+
+  not
+
+  ```cpp
+  PhysicalAddress start = allocator.GetDatabase().GetFrame(
+    *first
+  ).ToAddress();
+  ```
+
+## Control flow
+
+### No fall-through after a guard
+
+When an `if` ends in an exit (`Panic`, `return`, `continue`, `break`,
+`__builtin_trap`), the rest of the block goes in its `else`. This makes it
+visible that earlier code can stop the rest from running.
+
+```cpp
+if (usable.GetCount() == 0) {
+  Panic("PageAllocator: the boot memory map has no usable memory");
+} else {
+  PageFrameNumber frameEnd = usable[usable.GetCount() - 1].End;
+  ...
+}
+```
+
+Guards in a row become one `if` / `else if` / `else` chain, not nested
+`else { if ... }`:
+
+```cpp
+if (page == nullptr) {
+  Panic("PageCache::FreePage: the page is null");
+} else if (!page->IsAllocated() || page->Order != 0) {
+  Panic("PageCache::FreePage: not an allocated single page");
+} else {
+  ...
+}
+```
+
+Once the rest is in the `else`, don't leave a dead `return;` or `continue;` at
+the end of a branch.
+
+### Debug-only checks
+
+Use `if constexpr (IsDebugBuild)` from `Debug.hpp`, not `#if`, so both paths
+keep compiling. `IsDebugBuild` follows `QUANTUM_DEBUG`, which Debug builds and
+every host test build define.
+
+## Language use
+
+- Freestanding C++20: no exceptions, no RTTI, no standard library in the kernel.
+  The kernel's own `Types.hpp`, `Utility.hpp` (`Move`, `Forward`) and
+  `TypeTraits.hpp` stand in for it.
+- The kernel runs no global constructors; the linker script checks that
+  `.init_array` is empty. Global kernel objects must be constant-initialized.
+- Fallible operations return `Result<ValueType, ErrorType>`. Broken invariants
+  `Panic`.
+- Mark functions whose result must not be ignored `[[nodiscard]]`, getters
+  included.
+- `auto` is for when the type is already written on the same line (a cast) and
+  for lambdas. Otherwise, write the type.
+- Use C++ casts (`static_cast`, `reinterpret_cast`), never C-style casts. To
+  discard a value, use `static_cast<void>(...)`.
+
+## Documentation
+
+- Doxygen `/** ... */` blocks, never `///`.
+- Tag order: `@brief`, `@details`, then `@tparam` / `@param` / `@return`. File
+  headers use `@file`, `@brief`, `@author`, `@copyright`.
+- No blank lines between tags. Continuation lines line up after the tag text.
+- Anything longer than the brief goes in an explicit `@details`, never as bare
+  prose after a blank line.
+- Code in doc text is in backticks: entity names, parameter names when they mean
+  the parameter, C++ values (`true`, `nullptr`), instructions and registers,
+  file paths. The `@file` path and the name right after `@param` are not.
+- Document declarations in headers. A `.cpp` documents only its own file-local
+  code. `TEST` cases get no doc block.
+- Comments inside code use `//`, in full sentences that end with a period. They
+  explain why, not what.
+
+## Assembly
+
+- Intel syntax everywhere: `.asm` files start with `.intel_syntax noprefix` and
+  use clang's integrated assembler, not NASM. C++ inline assembly is Intel too
+  (`-masm=intel`).
+- `.asm` files go through the C preprocessor (`-x assembler-with-cpp`).
+- Constants are `.set` with PascalCase names. Labels are PascalCase. Comments
+  are `//`.
+- Instructions are indented 2 spaces under their label.
+
+## CMake and scripts
+
+- CMake: lowercase commands; PascalCase variables and functions
+  (`KernelMemorySources`, `AddKernelTarget`). A function's parsed arguments use
+  the `Argument` prefix.
+- Shell scripts: bash with `set -euo pipefail`, PascalCase variables and
+  functions. The usage comment at the top is what `--help` prints.
+
+## Tests
+
+- Host tests live in `Source/System/Kernel/Tests/`: `Framework/` for the test
+  framework, `Host/` for the tests, and `Host/Fakes/` for host versions of
+  architecture code.
+- Tests include through the kernel's root: `<Tests/Framework/Test.hpp>`.
+- A test is `TEST(DescriptiveName) { ... }`. Checks are made with `Expect(...)`
+  (records a failure and carries on), `Assert(...)` (records a failure and ends
+  the test) and `ExpectPanic(...)`.

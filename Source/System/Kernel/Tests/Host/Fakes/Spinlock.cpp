@@ -1,0 +1,34 @@
+/**
+ * @file System/Kernel/Tests/Host/Fakes/Spinlock.cpp
+ * @brief Host fake of `Spinlock` that yields instead of spinning.
+ * @details Same lock word as the kernel's `Spinlock`, but waiters yield
+ *          their host thread instead of spinning. ThreadSanitizer understands
+ *          the `__atomic` builtins.
+ * @author Brandon Belna (bbelna@aol.com)
+ * @copyright Copyright 2026 Belna Software Foundation.
+ *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ */
+
+#include <thread>
+
+#include <Arch.hpp>
+#include <Sync/Spinlock.hpp>
+
+namespace Kernel {
+  void Spinlock::Lock() {
+    bool wereEnabled = Arch::SaveAndDisableInterrupts();
+
+    while (__atomic_exchange_n(&Locked, 1, __ATOMIC_ACQUIRE) != 0) {
+      std::this_thread::yield();
+    }
+
+    InterruptsWereEnabled = wereEnabled;
+  }
+
+  void Spinlock::Unlock() {
+    bool restore = InterruptsWereEnabled;
+
+    __atomic_store_n(&Locked, 0, __ATOMIC_RELEASE);
+    Arch::RestoreInterrupts(restore);
+  }
+}

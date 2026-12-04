@@ -33,7 +33,7 @@ add_custom_command(
     -D GrubMakeRescue=${GrubMakeRescue}
     -D ImageRoot=${ImageRoot}
     -D BootImage=${BootImageFile}
-    -P ${CMakeScriptDirectory}/MakeBootImage.cmake
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/CMake/MakeBootImage.cmake
   DEPENDS Kernel ${ImageRoot}/boot/grub/grub.cfg
   COMMENT "Building Quantum.iso"
   VERBATIM

@@ -1,0 +1,52 @@
+/**
+ * @file System/Kernel/Arch/x86/Cpu.hpp
+ * @brief x86 processor primitives: interrupt control, spin hints and halt.
+ * @details Portable code reaches them as `Arch::...`; LTO inlines them into
+ *          callers.
+ * @author Brandon Belna (bbelna@aol.com)
+ * @copyright Copyright 2026 Belna Software Foundation.
+ *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ */
+
+#pragma once
+
+namespace Kernel::Arch::x86 {
+  /** @brief Disables maskable interrupts on this processor (`CLI`). */
+  void DisableInterrupts();
+
+  /** @brief Enables maskable interrupts on this processor (`STI`). */
+  void EnableInterrupts();
+
+  /**
+   * @brief Tells whether maskable interrupts are enabled on this processor.
+   * @return `true` if the interrupt flag (`EFLAGS.IF`) is set.
+   */
+  [[nodiscard]] bool AreInterruptsEnabled();
+
+  /**
+   * @brief Disables interrupts and returns whether they were enabled, for a
+   *        later `RestoreInterrupts`.
+   * @details Nests correctly, unlike a plain disable/enable pair.
+   * @return `true` if interrupts were enabled before the call.
+   */
+  [[nodiscard]] bool SaveAndDisableInterrupts();
+
+  /**
+   * @brief Undoes a `SaveAndDisableInterrupts`: re-enables interrupts if they
+   *        were enabled before it, otherwise leaves them disabled.
+   * @param wereEnabled The value `SaveAndDisableInterrupts` returned.
+   */
+  void RestoreInterrupts(bool wereEnabled);
+
+  /**
+   * @brief Tells the processor the caller is spinning on a lock.
+   * @details Uses `PAUSE`, which runs as a `NOP` on processors that predate it.
+   */
+  void SpinWaitHint();
+
+  /**
+   * @brief Stops this processor for good: disables interrupts and halts,
+   *        halting again if anything wakes it.
+   */
+  [[noreturn]] void HaltForever();
+}
