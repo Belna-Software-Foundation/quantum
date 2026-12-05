@@ -10,16 +10,18 @@
 #pragma once
 
 #include <Memory/BootMemoryMap.hpp>
+#include <Memory/KernelVirtualMemory.hpp>
 #include <Memory/PageAllocator.hpp>
 #include <Memory/PageCache.hpp>
 
 namespace Kernel {
   /**
-   * @brief Brings up physical memory management: the page allocator, the
-   *        page cache in front of it, and the kernel heap.
+   * @brief Brings up memory management: the page allocator, the page cache
+   *        in front of it, the kernel heap, and the kernel's mapping area.
    * @details Call once, after the direct map is in place, with every region
    *          the kernel must not hand out (its own image, boot information)
-   *          marked reserved in `map`. Debug builds then check the allocator.
+   *          marked reserved in `map`. Debug builds then check everything it
+   *          set up.
    * @param map The boot memory map.
    */
   void InitializeMemoryManager(const BootMemoryMap& map);
@@ -35,4 +37,10 @@ namespace Kernel {
    * @return The cache `InitializeMemoryManager()` set up.
    */
   [[nodiscard]] PageCache& GetPageCache();
+
+  /**
+   * @brief Returns the kernel's mapping area.
+   * @return The kernel virtual memory `InitializeMemoryManager()` set up.
+   */
+  [[nodiscard]] KernelVirtualMemory& GetKernelVirtualMemory();
 }

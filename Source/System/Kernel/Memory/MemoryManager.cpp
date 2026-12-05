@@ -7,6 +7,7 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <Arch.hpp>
 #include <Debug.hpp>
 #include <Memory/Heap.hpp>
 #include <Memory/MemoryManager.hpp>
@@ -26,17 +27,26 @@ namespace Kernel {
      * @details Constant initialized, like `KPageAllocator`.
      */
     PageCache KPageCache;
+
+    /**
+     * @brief The kernel's mapping area.
+     * @details Constant initialized, like `KPageAllocator`.
+     */
+    KernelVirtualMemory KVirtualMemory;
   }
 
   void InitializeMemoryManager(const BootMemoryMap& map) {
     KPageAllocator.Initialize(map);
     KPageCache.Initialize(KPageAllocator);
     GetKernelHeap().Initialize(KPageCache);
+    Arch::KernelMappings::Initialize(KPageAllocator);
+    KVirtualMemory.Initialize(KPageCache);
 
     if constexpr (IsDebugBuild) {
       KPageAllocator.Verify();
       KPageCache.Verify();
       GetKernelHeap().Verify();
+      KVirtualMemory.Verify();
     }
   }
 
@@ -46,5 +56,9 @@ namespace Kernel {
 
   PageCache& GetPageCache() {
     return KPageCache;
+  }
+
+  KernelVirtualMemory& GetKernelVirtualMemory() {
+    return KVirtualMemory;
   }
 }

@@ -114,7 +114,9 @@ namespace Kernel {
      *        mapping area.
      * @details Maps a fresh page, writes through the mapping, reads the value
      *          back through the direct map, then unmaps it. Panics on any
-     *          mismatch. Debug builds only; release builds leave it out.
+     *          mismatch. Uses the area's addresses directly, so it must run
+     *          before anything takes ranges of the area. Debug builds only;
+     *          release builds leave it out.
      */
     [[maybe_unused]] void CheckKernelMappings() {
       PageAllocator& allocator = GetPageAllocator();
@@ -159,7 +161,69 @@ namespace Kernel {
       }
     }
 
-    /** @brief Writes each zone's free and managed memory to the console. */
+    /**
+     * @brief Checks `KernelVirtualMemory` end to end.
+     * @details Allocates a few pages, fills them, and frees them; then maps
+     *          a HighMem page, if the machine has any, and writes through the
+     *          mapping. Panics if the area or the free page counts do not
+     *          come back as they were. Debug builds only; release builds
+     *          leave it out.
+     */
+    [[maybe_unused]] void CheckKernelVirtualMemory() {
+      KernelVirtualMemory& virtualMemory = GetKernelVirtualMemory();
+      PageAllocator& allocator = GetPageAllocator();
+      Size areaBefore = virtualMemory.GetFreeAreaPageCount();
+      auto* memory = static_cast<volatile UInt32*>(
+        virtualMemory.Allocate(4 * PageSize)
+      );
+      Size words = 4 * PageSize / sizeof(UInt32);
+
+      if (memory == nullptr) {
+        Panic("Main: the KernelVirtualMemory check could not allocate");
+      } else {
+        for (Size index = 0; index < words; ++index) {
+          memory[index] = static_cast<UInt32>(index);
+        }
+
+        for (Size index = 0; index < words; ++index) {
+          if (memory[index] != static_cast<UInt32>(index)) {
+            Panic("Main: KernelVirtualMemory memory did not read back");
+          }
+        }
+
+        virtualMemory.Free(const_cast<UInt32*>(memory));
+
+        if (Page* page = allocator.AllocatePages(0, MemoryZone::HighMem)) {
+          auto* mapped = static_cast<volatile UInt32*>(
+            virtualMemory.MapPage(*page)
+          );
+
+          if (mapped == nullptr) {
+            Panic("Main: KernelVirtualMemory could not map a HighMem page");
+          } else {
+            mapped[0] = MappingCheckValue;
+
+            if (mapped[0] != MappingCheckValue) {
+              Panic("Main: a HighMem page did not read back");
+            } else {
+              virtualMemory.Unmap(const_cast<UInt32*>(mapped));
+              allocator.FreePages(page, 0);
+            }
+          }
+        }
+
+        if (virtualMemory.GetFreeAreaPageCount() != areaBefore) {
+          Panic("Main: the KernelVirtualMemory check leaked address space");
+        } else {
+          virtualMemory.Verify();
+        }
+      }
+    }
+
+    /**
+     * @brief Writes each zone's free and managed memory, and the free part of
+     *        the mapping area, to the console.
+     */
     void ReportMemory() {
       const PageAllocator& allocator = GetPageAllocator();
 
@@ -176,6 +240,12 @@ namespace Kernel {
         );
         Arch::WriteSerial(" KiB\n");
       }
+
+      Arch::WriteSerial("Memory: mapping area ");
+      WriteSerialNumber(
+        GetKernelVirtualMemory().GetFreeAreaPageCount() * PageSize / 1024
+      );
+      Arch::WriteSerial(" KiB free\n");
     }
   }
 
@@ -207,10 +277,9 @@ namespace Kernel {
       ReadBootMemoryMap(PhysicalAddress(bootInformation), map);
       InitializeMemoryManager(map);
 
-      Arch::KernelMappings::Initialize(GetPageAllocator());
-
       if constexpr (IsDebugBuild) {
         CheckKernelMappings();
+        CheckKernelVirtualMemory();
       }
 
       ReportMemory();

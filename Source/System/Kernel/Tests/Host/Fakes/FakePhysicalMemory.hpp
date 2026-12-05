@@ -1,9 +1,10 @@
 /**
  * @file System/Kernel/Tests/Host/Fakes/FakePhysicalMemory.hpp
  * @brief Test controls for the host fake of physical memory.
- * @details Fake physical memory is one large anonymous mapping, the arena:
- *          physical address N is arena byte N. The real page table code can
- *          then build and walk tables in it unmodified.
+ * @details Fake physical memory is one large shared memory file, mapped as
+ *          the arena: physical address N is arena byte N. The real page
+ *          table code can then build and walk tables in it unmodified, and
+ *          the fake `KernelMappings` can map its frames a second time.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -23,6 +24,13 @@ namespace Testing {
    *        map, as if the machine had been reset.
    */
   void ResetFakePhysicalMemory();
+
+  /**
+   * @brief Returns the file that backs fake physical memory.
+   * @details Offset N of the file is physical address N.
+   * @return The file descriptor.
+   */
+  [[nodiscard]] int GetFakePhysicalMemoryFile();
 
   /**
    * @brief Ends the fake direct map at frame `end`.

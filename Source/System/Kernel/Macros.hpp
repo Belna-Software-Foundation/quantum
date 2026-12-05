@@ -12,13 +12,16 @@
  * @brief Marks a function inline and asks the compiler to always inline it.
  */
 #define Q_ALWAYS_INLINE [[gnu::always_inline]] inline
+
 /** @brief Lays out a type without padding between its members. */
 #define Q_PACKED [[gnu::packed]]
+
 /**
  * @brief Places a function or variable in a named section.
  * @param SectionName The section's name, as a string literal.
  */
-#define Q_SECTION(SectionName) [[gnu::section(SectionName)]]
+#define Q_SECTION(SectionName) [[gnu::section(SectionName)]
+
 /**
  * @brief Tells the compiler that control never reaches this point.
  * @details Reaching it anyway is undefined behavior.
@@ -31,6 +34,7 @@
  * @param Text The tokens to stringify.
  */
 #define Q_STRINGIFY_DETAIL(Text) #Text
+
 /**
  * @brief Turns its argument into a string literal after macro expansion.
  * @param Text The tokens to expand and stringify.

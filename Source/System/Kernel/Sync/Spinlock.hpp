@@ -37,6 +37,7 @@ namespace Kernel {
        * @brief `1` while the lock is held, `0` when free. Accessed atomically.
        */
       UInt32 Locked = 0;
+
       /**
        * @brief Whether interrupts were enabled before the holder's `Lock()`.
        * @details Written only by the holder, after acquiring the lock.

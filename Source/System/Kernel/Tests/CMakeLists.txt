@@ -54,6 +54,7 @@ add_library(
   HostFakes STATIC
   Host/Fakes/Cpu.cpp
   Host/Fakes/CurrentCpu.cpp
+  Host/Fakes/KernelMappings.cpp
   Host/Fakes/Panic.cpp
   Host/Fakes/PhysicalMemory.cpp
   Host/Fakes/Spinlock.cpp
@@ -86,12 +87,14 @@ add_executable(
   Host/Boot/Multiboot2InformationTests.cpp
   Host/Framework/TestFrameworkTests.cpp
   Host/Memory/HeapTests.cpp
+  Host/Memory/KernelVirtualMemoryTests.cpp
   Host/Memory/PageAllocatorInitializationTests.cpp
   Host/Memory/PageAllocatorStressTests.cpp
   Host/Memory/PageAllocatorTests.cpp
   Host/Memory/PageCacheTests.cpp
   Host/Memory/SlabCacheTests.cpp
   Host/Memory/TypesTests.cpp
+  Host/Memory/VirtualRangeAllocatorTests.cpp
   Host/Sync/SpinlockTests.cpp
 )
 target_link_libraries(

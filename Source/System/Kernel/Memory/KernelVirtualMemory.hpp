@@ -1,0 +1,140 @@
+/**
+ * @file System/Kernel/Memory/KernelVirtualMemory.hpp
+ * @brief The kernel's mapping area: virtually contiguous allocations, device
+ *        mappings and temporary mappings of single pages.
+ * @author Brandon Belna (bbelna@aol.com)
+ * @copyright Copyright 2026 Belna Software Foundation.
+ *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ */
+
+#pragma once
+
+#include <Memory/Page.hpp>
+#include <Memory/PageCache.hpp>
+#include <Memory/Types.hpp>
+#include <Memory/VirtualRangeAllocator.hpp>
+#include <Types.hpp>
+
+namespace Kernel {
+  /**
+   * @brief Manages the kernel's mapping area, the addresses above the direct
+   *        map that `Arch::KernelMappings` maps page by page.
+   * @details Hands out ranges of the area and maps them three ways:
+   *          - `Allocate()` backs a range with fresh frames from any zone,
+   *            HighMem first, so it can be larger than any physically
+   *            contiguous block. `Free()` releases it.
+   *          - `MapDevice()` maps physical memory the kernel does not own,
+   *            uncached.
+   *          - `MapPage()` makes one page reachable, through the direct map
+   *            when it can and through the area otherwise.
+   *          `Unmap()` undoes both of the last two. Every range ends with an
+   *          unmapped guard page, so running off the end faults instead of
+   *          touching the next range.
+   */
+  class KernelVirtualMemory {
+    public:
+      /**
+       * @brief Starts managing the mapping area.
+       * @details Call once, after `Arch::KernelMappings::Initialize()`.
+       *          Takes the bookkeeping for the area from `pageCache`'s
+       *          allocator, and panics if there is not enough memory for it.
+       * @param pageCache The cache that frames for `Allocate()` come from.
+       */
+      void Initialize(PageCache& pageCache);
+
+      /**
+       * @brief Allocates virtually contiguous memory, backed page by page.
+       * @param bytes The size; rounded up to whole pages.
+       * @return The memory, page-aligned, or `nullptr` if `bytes` is 0 or
+       *         there is not enough address space or memory.
+       */
+      [[nodiscard]] void* Allocate(Size bytes);
+
+      /**
+       * @brief Frees memory from `Allocate()`, unmapping it and returning its
+       *        frames.
+       * @details Does nothing for `nullptr`. Panics if `memory` did not come
+       *          from `Allocate()`.
+       * @param memory The memory to free.
+       */
+      void Free(void* memory);
+
+      /**
+       * @brief Maps physical memory the kernel does not own, such as a
+       *        device's registers, uncached.
+       * @param address The first byte to map; need not be page-aligned.
+       * @param bytes How many bytes to map.
+       * @return The virtual address of `address`, or `nullptr` if `bytes` is
+       *         0 or there is not enough address space.
+       */
+      [[nodiscard]] void* MapDevice(PhysicalAddress address, Size bytes);
+
+      /**
+       * @brief Makes one page reachable by the kernel.
+       * @details Returns the page's direct map address when it has one, and
+       *          maps it into the area otherwise, as HighMem needs. Panics for
+       *          a page of an `Allocate()` block, which is mapped already.
+       * @param page The page.
+       * @return The page's first byte, or `nullptr` if it needs mapping and
+       *         there is no address space left.
+       */
+      [[nodiscard]] void* MapPage(Page& page);
+
+      /**
+       * @brief Undoes `MapDevice()` or `MapPage()`.
+       * @details Does nothing for addresses outside the area, such as the
+       *          direct map addresses `MapPage()` returns. Panics if `memory`
+       *          came from `Allocate()`.
+       * @param memory The address `MapDevice()` or `MapPage()` returned.
+       */
+      void Unmap(void* memory);
+
+      /**
+       * @brief Counts the pages of the area not in use.
+       * @return The number of free pages of address space.
+       */
+      [[nodiscard]] Size GetFreeAreaPageCount() const;
+
+      /** @brief Checks the area's bookkeeping; panics on an inconsistency. */
+      void Verify() const;
+
+    private:
+      /** @brief The cache that frames for `Allocate()` come from. */
+      PageCache* Pages = nullptr;
+
+      /** @brief Which pages of the area are in use. */
+      VirtualRangeAllocator Ranges;
+
+      /**
+       * @brief Reserves a range of the area with a guard page after it.
+       * @param pageCount The number of pages to map in the range.
+       * @return The range's first address, or an error from
+       *         `VirtualRangeAllocator::Allocate()`.
+       */
+      [[nodiscard]] Result<VirtualAddress> Reserve(Size pageCount);
+
+      /**
+       * @brief Returns the number of mapped pages of a range in use.
+       * @param start The range's first address.
+       * @return The pages in the range, less its guard page.
+       */
+      [[nodiscard]] Size GetMappedPageCount(VirtualAddress start) const;
+
+      /**
+       * @brief Unmaps the first pages of a range from `Allocate()`, frees
+       *        their frames, and releases the range.
+       * @param start The range's first address.
+       * @param pageCount How many of its pages are mapped.
+       */
+      void ReleaseAllocation(VirtualAddress start, Size pageCount);
+
+      /**
+       * @brief Returns the page that a mapped address of the area maps to.
+       * @details Panics if the address is not mapped.
+       * @param address A mapped page of the area.
+       * @return The page, or `nullptr` if the frame is outside the page frame
+       *         database, as device memory may be.
+       */
+      [[nodiscard]] Page* GetMappedPage(VirtualAddress address) const;
+  };
+}

@@ -45,8 +45,8 @@ so give new templates a host test.
   - `Arch/x86/`: code valid on every x86 subarch. `Arch/x86/i586/`: i586-only
     code, the entry point (`Entry.asm`) and the linker script (`Kernel.ld`).
   - `Memory/`, `Sync/`: portable subsystems, all in namespace `Kernel`.
-    `Memory/MemoryManager` brings up the page allocator, page cache and heap
-    and owns the global instances.
+    `Memory/MemoryManager` brings up the page allocator, page cache, heap and
+    `KernelVirtualMemory`, and owns the global instances.
   - `Boot/`: readers for what the bootloader passes (`Multiboot2Information`).
   - `Tests/`: a separate CMake project of host tests. `Framework/` is the test
     framework, `Host/` holds the tests, and `Host/Fakes/` has host
@@ -72,12 +72,22 @@ so give new templates a host test.
 - i586 kernel address space (top 1 GiB): the direct map of physical memory
   below 768 MiB at `0xC000_0000`, mapped with 4 MiB pages by
   `PhysicalMemory::InitializeDirectMap()`, then the `KernelMappings` area
-  (`0xF000_0000`–`0xFFC0_0000`) for single 4 KiB pages (HighMem, device
-  memory). Its page tables are allocated once at boot, so the kernel's page
-  directory entries never change after boot. The top 4 MiB is unused.
+  (`0xF000_0000`–`0xFFC0_0000`) for single 4 KiB pages. Its page tables are
+  allocated once at boot, so the kernel's page directory entries never change
+  after boot. The top 4 MiB is unused.
+- `KernelVirtualMemory` owns the mapping area: it hands out ranges (each with
+  an unmapped guard page after it) for `Allocate()` (virtually contiguous,
+  backed page by page, HighMem first), `MapDevice()` (uncached) and
+  `MapPage()` (HighMem pages; direct-mapped pages need no mapping). Code
+  should go through it rather than call `Arch::KernelMappings` directly.
+- Host tests run the memory code over fakes: fake physical memory is a
+  `memfd` mapped as the arena, and the fake `KernelMappings` maps its pages
+  into a reserved area, so writes through a mapping really reach the frame.
 - Boot order in `Main`: serial, direct map, Multiboot2 memory map (with the
-  kernel image and boot information reserved), `InitializeMemoryManager`,
-  `KernelMappings::Initialize`, then a debug-only `KernelMappings` self-check.
+  kernel image and boot information reserved), `InitializeMemoryManager`
+  (page allocator, page cache, heap, `KernelMappings`, `KernelVirtualMemory`),
+  then debug-only self-checks of `KernelMappings` and `KernelVirtualMemory`,
+  then the memory report.
 - No global constructors run; global kernel objects must be
   constant-initialized.
 

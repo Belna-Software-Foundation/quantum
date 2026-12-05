@@ -1,13 +1,15 @@
 /**
  * @file System/Kernel/Tests/Host/Fakes/PhysicalMemory.cpp
- * @brief Host fake of the physical memory direct map, backed by an `mmap`
- *        arena.
+ * @brief Host fake of the physical memory direct map, backed by a shared
+ *        memory file mapped as the arena.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <fcntl.h>
 #include <sys/mman.h>
+#include <unistd.h>
 
 #include <Arch/x86/PhysicalMemory.hpp>
 #include <Panic.hpp>
@@ -15,7 +17,33 @@
 
 namespace {
   /**
-   * @brief Reserves the arena as a private anonymous mapping.
+   * @brief Creates the shared memory file behind the arena, sized to fake
+   *        physical memory.
+   * @details Panics if the file cannot be created.
+   * @return The file descriptor.
+   */
+  int CreateArenaFile() {
+    int file = memfd_create("quantum-physical-memory", MFD_CLOEXEC);
+
+    if (file < 0 || ftruncate(file, Testing::FakePhysicalMemorySize) != 0) {
+      Kernel::Panic("fake physical memory: cannot create the arena file");
+    } else {
+      return file;
+    }
+  }
+
+  /**
+   * @brief Returns the file behind the arena, creating it on first use.
+   * @return The file descriptor.
+   */
+  int ArenaFile() {
+    static const int file = CreateArenaFile();
+
+    return file;
+  }
+
+  /**
+   * @brief Maps the arena file.
    * @details Panics if the mapping fails.
    * @return The start of the arena.
    */
@@ -24,16 +52,16 @@ namespace {
       nullptr,
       Testing::FakePhysicalMemorySize,
       PROT_READ | PROT_WRITE,
-      MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE,
-      -1,
+      MAP_SHARED | MAP_NORESERVE,
+      ArenaFile(),
       0
     );
 
     if (arena == MAP_FAILED) {
       Kernel::Panic("fake physical memory: cannot map the arena");
+    } else {
+      return static_cast<UInt8*>(arena);
     }
-
-    return static_cast<UInt8*>(arena);
   }
 
   /**
@@ -92,9 +120,24 @@ namespace Kernel::Arch::x86 {
 
 namespace Testing {
   void ResetFakePhysicalMemory() {
-    // Dropping the pages makes them read back as zero on next touch.
-    madvise(Arena(), FakePhysicalMemorySize, MADV_DONTNEED);
-    KDirectMapEnd = ArenaEnd;
+    // Punching out the whole file makes every page read back as zero, in
+    // the arena and in any other mapping of it.
+    if (
+      fallocate(
+        ArenaFile(),
+        FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
+        0,
+        FakePhysicalMemorySize
+      ) != 0
+    ) {
+      Kernel::Panic("fake physical memory: cannot zero the arena");
+    } else {
+      KDirectMapEnd = ArenaEnd;
+    }
+  }
+
+  int GetFakePhysicalMemoryFile() {
+    return ArenaFile();
   }
 
   void SetFakeDirectMapEnd(Kernel::PageFrameNumber end) {

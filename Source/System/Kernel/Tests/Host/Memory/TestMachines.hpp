@@ -11,6 +11,7 @@
 #pragma once
 
 #include <Memory/BootMemoryMap.hpp>
+#include <Tests/Host/Fakes/FakeKernelMappings.hpp>
 #include <Tests/Host/Fakes/FakePhysicalMemory.hpp>
 
 namespace Testing {
@@ -27,11 +28,13 @@ namespace Testing {
   using Kernel::BootMemoryMap;
 
   /**
-   * @brief Resets fake physical memory and returns an empty boot memory
-   *        map.
+   * @brief Resets fake physical memory and the fake mapping area, and returns
+   *        an empty boot memory map.
    * @return An empty map on a freshly reset machine.
    */
   inline BootMemoryMap EmptyMachine() {
+    // Mappings alias physical memory, so they go first.
+    ResetFakeKernelMappings();
     ResetFakePhysicalMemory();
 
     return BootMemoryMap {};

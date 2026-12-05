@@ -19,14 +19,19 @@ namespace Kernel {
   enum class Error : UInt32 {
     /** @brief An argument was outside what the operation accepts. */
     InvalidArgument = 1,
+
     /** @brief Not enough memory was available. */
     OutOfMemory,
+
     /** @brief The requested object does not exist. */
     NotFound,
+
     /** @brief The object to create already exists. */
     AlreadyExists,
+
     /** @brief The operation is not supported. */
     NotSupported,
+
     /** @brief The operation is not implemented yet. */
     NotImplemented,
   };
