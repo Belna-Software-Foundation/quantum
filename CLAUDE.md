@@ -17,6 +17,7 @@ guide, and every rule in it applies. The rules people miss most often:
 - Designated initializers (`{.Name = ..., .ObjectSize = ...}`) put one member
   per line, with the braces on their own lines, even when they would fit on
   one line.
+- Namespace-scope variables are `K` + PascalCase (`KPageAllocator`).
 - PascalCase data members, `Get` getters, a space before brace initializers
   (`Foo {1}`), Doxygen file headers.
 
@@ -44,6 +45,9 @@ so give new templates a host test.
   - `Arch/x86/`: code valid on every x86 subarch. `Arch/x86/i586/`: i586-only
     code, the entry point (`Entry.asm`) and the linker script (`Kernel.ld`).
   - `Memory/`, `Sync/`: portable subsystems, all in namespace `Kernel`.
+    `Memory/MemoryManager` brings up the page allocator, page cache and heap
+    and owns the global instances.
+  - `Boot/`: readers for what the bootloader passes (`Multiboot2Information`).
   - `Tests/`: a separate CMake project of host tests. `Framework/` is the test
     framework, `Host/` holds the tests, and `Host/Fakes/` has host
     implementations of the `Arch` functions.
@@ -58,12 +62,22 @@ so give new templates a host test.
 - Portable code calls architecture code only as `Arch::...`. `Kernel/Arch.hpp`
   is the only place that picks the architecture (`QUANTUM_ARCH_X86` →
   `namespace Kernel::Arch { using namespace x86; }`). Its umbrella header
-  exposes only `Cpu`, `CurrentCpu`, `PhysicalMemory` and `Serial`. Port I/O and
-  `Layout` stay x86-internal.
+  exposes only `Cpu`, `CurrentCpu`, `KernelMappings`, `PhysicalMemory` and
+  `Serial`. Port I/O, paging control (`Paging.hpp`), `Layout` and the i586 page
+  table entries stay x86-internal.
 - There is no x86_64 port; it will come back later as amd64.
 - The kernel builds everything except `Main.cpp` and `Entry.asm` into static
   libraries, so code that nothing references stays out of the image.
 - Physical memory zones are `Dma`, `Normal` and `HighMem`.
+- i586 kernel address space (top 1 GiB): the direct map of physical memory
+  below 768 MiB at `0xC000_0000`, mapped with 4 MiB pages by
+  `PhysicalMemory::InitializeDirectMap()`, then the `KernelMappings` area
+  (`0xF000_0000`–`0xFFC0_0000`) for single 4 KiB pages (HighMem, device
+  memory). Its page tables are allocated once at boot, so the kernel's page
+  directory entries never change after boot. The top 4 MiB is unused.
+- Boot order in `Main`: serial, direct map, Multiboot2 memory map (with the
+  kernel image and boot information reserved), `InitializeMemoryManager`,
+  `KernelMappings::Initialize`, then a debug-only `KernelMappings` self-check.
 - No global constructors run; global kernel objects must be
   constant-initialized.
 

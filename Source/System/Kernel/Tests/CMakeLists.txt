@@ -66,6 +66,13 @@ list(TRANSFORM KernelMemorySources PREPEND ${KernelDirectory}/)
 add_library(KernelMemory STATIC ${KernelMemorySources})
 target_link_libraries(KernelMemory PUBLIC HostOptions HostFakes)
 
+# Boot information parsing is portable and reaches no hardware.
+add_library(
+  KernelBoot STATIC
+  ${KernelDirectory}/Boot/Multiboot2Information.cpp
+)
+target_link_libraries(KernelBoot PUBLIC HostOptions HostFakes)
+
 add_library(TestFramework STATIC Framework/TestRunner.cpp)
 target_link_libraries(TestFramework PUBLIC HostOptions)
 
@@ -76,6 +83,7 @@ add_executable(
   Host/Main.cpp
   Host/Arch/CurrentCpuTests.cpp
   Host/Arch/PhysicalMemoryTests.cpp
+  Host/Boot/Multiboot2InformationTests.cpp
   Host/Framework/TestFrameworkTests.cpp
   Host/Memory/HeapTests.cpp
   Host/Memory/PageAllocatorInitializationTests.cpp
@@ -86,4 +94,9 @@ add_executable(
   Host/Memory/TypesTests.cpp
   Host/Sync/SpinlockTests.cpp
 )
-target_link_libraries(HostTests PRIVATE KernelMemory TestFramework)
+target_link_libraries(
+  HostTests PRIVATE
+  KernelBoot
+  KernelMemory
+  TestFramework
+)

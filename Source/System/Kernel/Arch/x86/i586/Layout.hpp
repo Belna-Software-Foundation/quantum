@@ -32,6 +32,27 @@ namespace Kernel::Arch::x86 {
   inline constexpr Size DirectMapSize = 768 * 1024 * 1024;
 
   /**
+   * @brief How much of physical memory the boot page tables map (16 MiB).
+   * @details `Entry.asm` maps it both at `0` and at `KernelVirtualBase` until
+   *          `PhysicalMemory::InitializeDirectMap()` replaces those tables.
+   *          Must match `i586/Entry.asm`.
+   */
+  inline constexpr Size BootDirectMapSize = 16 * 1024 * 1024;
+
+  /**
+   * @brief The start of the area for `KernelMappings`, just past the direct
+   *        map (3.75 GiB).
+   */
+  inline constexpr VirtualAddress MappingAreaStart {0xF000'0000};
+
+  /**
+   * @brief The end of the area for `KernelMappings`.
+   * @details The top 4 MiB of the address space stays unused, so the end is
+   *          representable and one page directory entry is left free.
+   */
+  inline constexpr VirtualAddress MappingAreaEnd {0xFFC0'0000};
+
+  /**
    * @brief The first frame the processor cannot address.
    * @details Without PAE, physical addresses are 32 bits: 4 GiB of frames.
    */

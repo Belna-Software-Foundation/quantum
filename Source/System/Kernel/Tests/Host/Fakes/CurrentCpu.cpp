@@ -18,7 +18,7 @@
 namespace Kernel::Arch::x86 {
   namespace {
     /** @brief Guards `indexInUse`. */
-    std::mutex indexLock;
+    std::mutex KIndexLock;
 
     /** @brief Which CPU indexes a live thread currently holds. */
     bool indexInUse[MaximumCpuCount] = {};
@@ -36,7 +36,7 @@ namespace Kernel::Arch::x86 {
          * @details Panics if every index below `MaximumCpuCount` is in use.
          */
         FakeCpu() {
-          std::lock_guard guard(indexLock);
+          std::lock_guard guard(KIndexLock);
 
           for (UInt32 index = 0; index < MaximumCpuCount; ++index) {
             if (!indexInUse[index]) {
@@ -54,17 +54,17 @@ namespace Kernel::Arch::x86 {
          * @brief Releases the CPU index for reuse by later threads.
          */
         ~FakeCpu() {
-          std::lock_guard guard(indexLock);
+          std::lock_guard guard(KIndexLock);
 
           indexInUse[Cpu.Index] = false;
         }
     };
 
     /** @brief The calling thread's fake processor, created on first use. */
-    thread_local FakeCpu currentCpu;
+    thread_local FakeCpu KCurrentCpu;
   }
 
   PerCpu& GetCurrentCpu() {
-    return currentCpu.Cpu;
+    return KCurrentCpu.Cpu;
   }
 }

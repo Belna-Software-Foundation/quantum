@@ -16,31 +16,31 @@
 namespace Kernel::Arch::x86 {
   namespace {
     /** @brief The calling fake processor's interrupt flag. */
-    thread_local bool interruptsEnabled = true;
+    thread_local bool KInterruptsEnabled = true;
   }
 
   void DisableInterrupts() {
-    interruptsEnabled = false;
+    KInterruptsEnabled = false;
   }
 
   void EnableInterrupts() {
-    interruptsEnabled = true;
+    KInterruptsEnabled = true;
   }
 
   bool AreInterruptsEnabled() {
-    return interruptsEnabled;
+    return KInterruptsEnabled;
   }
 
   bool SaveAndDisableInterrupts() {
-    bool wereEnabled = interruptsEnabled;
+    bool wereEnabled = KInterruptsEnabled;
 
-    interruptsEnabled = false;
+    KInterruptsEnabled = false;
 
     return wereEnabled;
   }
 
   void RestoreInterrupts(bool wereEnabled) {
-    interruptsEnabled = wereEnabled;
+    KInterruptsEnabled = wereEnabled;
   }
 
   void SpinWaitHint() {

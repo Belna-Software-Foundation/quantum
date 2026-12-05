@@ -1,3 +1,15 @@
 # Point this at whichever preset you are working in.
 CompileFlags:
-  CompilationDatabase: Build/x86_64-Debug
+  CompilationDatabase: Build/i586-Debug
+
+# No editor-inserted hints (parameter names, designators, deduced types).
+InlayHints:
+  Enabled: false
+
+---
+# The host tests are a separate CMake project built for the host, with the
+# standard library; Scripts/Test.sh configures it.
+If:
+  PathMatch: Source/System/Kernel/Tests/.*
+CompileFlags:
+  CompilationDatabase: Build/Tests/host-64

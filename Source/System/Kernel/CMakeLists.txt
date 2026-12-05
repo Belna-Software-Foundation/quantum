@@ -3,8 +3,10 @@
 #
 # KernelMemory   memory management, shared with the host tests
 #                (CMake/KernelMemorySources.cmake)
-# KernelLibrary  everything else, kernel-only: the arch code, the seams' real
-#                implementations, and the C/C++ runtime pieces
+# KernelLibrary  everything else: the arch code, the seams' real
+#                implementations, memory bring-up, boot information parsing
+#                (also built into the host tests), and the C/C++ runtime
+#                pieces
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/CMake)
 include(KernelOptions)
@@ -27,13 +29,17 @@ endif()
 if(Architecture STREQUAL i586)
   list(APPEND ArchSources
     Arch/x86/i586/Cpu.cpp
+    Arch/x86/i586/Memory/KernelMappings.cpp
+    Arch/x86/i586/Memory/PageDirectory.cpp
     Arch/x86/i586/Memory/PhysicalMemory.cpp
   )
 endif()
 
 add_library(
   KernelLibrary STATIC
+  Boot/Multiboot2Information.cpp
   CompilerSupport.cpp
+  Memory/MemoryManager.cpp
   New.cpp
   Panic.cpp
   Sync/Spinlock.cpp

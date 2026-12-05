@@ -36,7 +36,7 @@ namespace Kernel {
      *          constant initialized (the linker script fails the link
      *          otherwise).
      */
-    Heap kernelHeap;
+    Heap KHeap;
 
     /**
      * @brief Finds the smallest page-block order whose block holds a number
@@ -175,14 +175,14 @@ namespace Kernel {
   }
 
   Heap& GetKernelHeap() {
-    return kernelHeap;
+    return KHeap;
   }
 
   void* AllocateMemory(Size bytes) {
-    return kernelHeap.Allocate(bytes);
+    return KHeap.Allocate(bytes);
   }
 
   void FreeMemory(void* memory) {
-    kernelHeap.Free(memory);
+    KHeap.Free(memory);
   }
 }

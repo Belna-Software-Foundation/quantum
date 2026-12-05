@@ -20,6 +20,16 @@ namespace Kernel::Arch::x86 {
   class PhysicalMemory {
     public:
       /**
+       * @brief Replaces the boot page tables with the kernel's own, which map
+       *        the whole direct map.
+       * @details Maps every frame below `GetDirectMapEnd()`, whether or not
+       *          memory exists there, and drops the boot identity map of low
+       *          memory. Until this runs, only the first 16 MiB are mapped.
+       *          Call once, first thing in `Main`.
+       */
+      static void InitializeDirectMap();
+
+      /**
        * @brief Converts a physical address to its corresponding virtual
        *        address in the kernel's direct map region.
        * @details Only valid below `GetDirectMapEnd()`.

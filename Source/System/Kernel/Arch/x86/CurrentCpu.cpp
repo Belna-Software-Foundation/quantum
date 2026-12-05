@@ -14,10 +14,10 @@ namespace Kernel::Arch::x86 {
      * @brief The boot processor's data.
      * @details One processor until SMP bring-up exists.
      */
-    PerCpu bootCpu;
+    PerCpu KBootCpu;
   }
 
   PerCpu& GetCurrentCpu() {
-    return bootCpu;
+    return KBootCpu;
   }
 }

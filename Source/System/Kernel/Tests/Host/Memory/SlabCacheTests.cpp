@@ -73,12 +73,12 @@ namespace {
   /**
    * @brief The number of times `ConstructWidget` has run.
    */
-  int widgetsConstructed = 0;
+  int KWidgetsConstructed = 0;
 
   /**
    * @brief Slab cache constructor for `Widget` objects.
    * @details Sets the `Magic` marker, zeroes the `Uses` counter and counts
-   *          the call in `widgetsConstructed`.
+   *          the call in `KWidgetsConstructed`.
    * @param object The uninitialized `Widget` to construct.
    */
   void ConstructWidget(void* object) {
@@ -86,7 +86,7 @@ namespace {
 
     widget->Magic = 0x5749'4447;
     widget->Uses = 0;
-    ++widgetsConstructed;
+    ++KWidgetsConstructed;
   }
 }
 
@@ -165,7 +165,7 @@ TEST(SlabCacheRunsTheConstructorOncePerObject) {
   SlabCache cache;
   std::vector<Widget*> widgets;
 
-  widgetsConstructed = 0;
+  KWidgetsConstructed = 0;
   cache.Initialize(
     {
       .Name = "Widgets",
@@ -186,7 +186,7 @@ TEST(SlabCacheRunsTheConstructorOncePerObject) {
     widgets.push_back(widget);
   }
 
-  int constructed = widgetsConstructed;
+  int constructed = KWidgetsConstructed;
 
   Expect(constructed == int(cache.GetSlabCount() * cache.GetObjectsPerSlab()));
 
@@ -204,7 +204,7 @@ TEST(SlabCacheRunsTheConstructorOncePerObject) {
     widgets[index] = widget;
   }
 
-  Expect(widgetsConstructed == constructed);
+  Expect(KWidgetsConstructed == constructed);
 
   for (Widget* widget : widgets) {
     cache.Free(widget);

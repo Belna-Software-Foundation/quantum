@@ -71,7 +71,7 @@ then Quantum headers. clang-format enforces this.
 | Data members, public or private | PascalCase | `page->Next`, `cpu.Lock` |
 | Constants (`constexpr`) | PascalCase | `MaximumOrder`, `DmaZoneEnd` |
 | Locals and parameters | camelCase | `frameEnd`, `highestZone` |
-| Mutable namespace-scope variables | camelCase | `kernelHeap` |
+| Mutable namespace-scope variables | `K` + PascalCase | `KPageAllocator`, `KHeap` |
 | Template type parameters | PascalCase ending in `Type` | `ValueType`, `ErrorType` |
 | Macros | `Q_` + SCREAMING_CASE | `Q_ALWAYS_INLINE` |
 | Build defines | `QUANTUM_` + SCREAMING_CASE | `QUANTUM_ARCH_X86`, `QUANTUM_DEBUG` |
@@ -81,6 +81,11 @@ then Quantum headers. clang-format enforces this.
 - Getters start with `Get` (`GetFreePageCount()`, `GetValue()`). Predicates use
   `Is` or `Has` (`IsFree()`, `HasValue()`); conversions use `To` or `From`
   (`ToAddress()`, `FromPointer()`).
+- Variables at namespace scope, in an anonymous namespace or not and
+  `thread_local` included, start with `K` (`PageAllocator KPageAllocator;`).
+  The prefix keeps them from clashing with their type's name and marks them
+  as state shared across the file. `static` variables inside a function are
+  locals and stay camelCase. `constexpr` constants take no prefix.
 - A data member may not share its name with a type or method in scope. C++
   forbids `PageCache PageCache;`, though clang accepts it without a word. Rename
   one of them: `BlockState State`, `ConstructorFunction Constructor`.

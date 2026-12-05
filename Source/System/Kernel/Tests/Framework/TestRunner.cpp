@@ -26,16 +26,16 @@ extern "C" {
 namespace Testing {
   namespace {
     /** @brief Where the current `RunAllTests()` call reports. */
-    WriteFunction output = nullptr;
+    WriteFunction KOutput = nullptr;
 
     /**
      * @brief Failed checks in the running test; updated atomically, since
      *        tests may check from several threads.
      */
-    UInt32 failedChecks = 0;
+    UInt32 KFailedChecks = 0;
 
     /**
-     * @brief Writes `value` in decimal through `output`.
+     * @brief Writes `value` in decimal through `KOutput`.
      * @param value The number to write.
      */
     void WriteNumber(UInt32 value) {
@@ -49,7 +49,7 @@ namespace Testing {
         value /= 10;
       } while (value != 0);
 
-      output(cursor);
+      KOutput(cursor);
     }
 
     /**
@@ -88,10 +88,10 @@ namespace Testing {
       try {
         test.Function();
       } catch (const PanicError& error) {
-        __atomic_add_fetch(&failedChecks, 1, __ATOMIC_RELAXED);
-        output("    FAILED: unexpected panic: ");
-        output(error.Message);
-        output("\n");
+        __atomic_add_fetch(&KFailedChecks, 1, __ATOMIC_RELAXED);
+        KOutput("    FAILED: unexpected panic: ");
+        KOutput(error.Message);
+        KOutput("\n");
       }
 #else
       test.function();
@@ -100,21 +100,21 @@ namespace Testing {
   }
 
   void ReportFailure(const char* file, int line, const char* expression) {
-    __atomic_add_fetch(&failedChecks, 1, __ATOMIC_RELAXED);
-    output("    FAILED: ");
-    output(file);
-    output(":");
+    __atomic_add_fetch(&KFailedChecks, 1, __ATOMIC_RELAXED);
+    KOutput("    FAILED: ");
+    KOutput(file);
+    KOutput(":");
     WriteNumber(static_cast<UInt32>(line));
-    output(": ");
-    output(expression);
-    output("\n");
+    KOutput(": ");
+    KOutput(expression);
+    KOutput("\n");
   }
 
   UInt32 RunAllTests(WriteFunction write, const char* filter) {
     UInt32 passed = 0;
     UInt32 failed = 0;
 
-    output = write;
+    KOutput = write;
 
     for (
       auto entry = __start_quantum_tests;
@@ -126,18 +126,18 @@ namespace Testing {
       if (filter != nullptr && !Contains(test.Name, filter)) {
         continue;
       } else {
-        __atomic_store_n(&failedChecks, 0, __ATOMIC_RELAXED);
-        output("[ RUN  ] ");
-        output(test.Name);
-        output("\n");
+        __atomic_store_n(&KFailedChecks, 0, __ATOMIC_RELAXED);
+        KOutput("[ RUN  ] ");
+        KOutput(test.Name);
+        KOutput("\n");
 
         RunTest(test);
 
-        bool succeeded = __atomic_load_n(&failedChecks, __ATOMIC_RELAXED) == 0;
+        bool succeeded = __atomic_load_n(&KFailedChecks, __ATOMIC_RELAXED) == 0;
 
-        output(succeeded ? "[  OK  ] " : "[ FAIL ] ");
-        output(test.Name);
-        output("\n");
+        KOutput(succeeded ? "[  OK  ] " : "[ FAIL ] ");
+        KOutput(test.Name);
+        KOutput("\n");
 
         if (succeeded) {
           ++passed;
@@ -148,9 +148,9 @@ namespace Testing {
     }
 
     WriteNumber(passed);
-    output(" passed, ");
+    KOutput(" passed, ");
     WriteNumber(failed);
-    output(" failed\n");
+    KOutput(" failed\n");
 
     return failed;
   }

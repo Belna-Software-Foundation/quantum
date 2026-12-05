@@ -55,12 +55,12 @@ namespace {
    * @brief The first frame outside the fake direct map; see
    *        `SetFakeDirectMapEnd()`.
    */
-  Kernel::PageFrameNumber directMapEnd = ArenaEnd;
+  Kernel::PageFrameNumber KDirectMapEnd = ArenaEnd;
 }
 
 namespace Kernel::Arch::x86 {
   VirtualAddress PhysicalMemory::ToVirtual(PhysicalAddress address) {
-    if (PageFrameNumber::Containing(address) >= directMapEnd) {
+    if (PageFrameNumber::Containing(address) >= KDirectMapEnd) {
       Panic("ToVirtual: address is outside the fake direct map");
     } else {
       return VirtualAddress::FromPointer(Arena() + address.GetValue());
@@ -71,7 +71,10 @@ namespace Kernel::Arch::x86 {
     UIntPtr arena = reinterpret_cast<UIntPtr>(Arena());
     UIntPtr value = address.GetValue();
 
-    if (value < arena || value - arena >= directMapEnd.ToAddress().GetValue()) {
+    if (
+      value < arena ||
+      value - arena >= KDirectMapEnd.ToAddress().GetValue()
+    ) {
       Panic("ToPhysical: address is outside the fake direct map");
     } else {
       return PhysicalAddress(value - arena);
@@ -79,7 +82,7 @@ namespace Kernel::Arch::x86 {
   }
 
   PageFrameNumber PhysicalMemory::GetDirectMapEnd() {
-    return directMapEnd;
+    return KDirectMapEnd;
   }
 
   PageFrameNumber PhysicalMemory::GetAddressableEnd() {
@@ -91,10 +94,10 @@ namespace Testing {
   void ResetFakePhysicalMemory() {
     // Dropping the pages makes them read back as zero on next touch.
     madvise(Arena(), FakePhysicalMemorySize, MADV_DONTNEED);
-    directMapEnd = ArenaEnd;
+    KDirectMapEnd = ArenaEnd;
   }
 
   void SetFakeDirectMapEnd(Kernel::PageFrameNumber end) {
-    directMapEnd = end;
+    KDirectMapEnd = end;
   }
 }

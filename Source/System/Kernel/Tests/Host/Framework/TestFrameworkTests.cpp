@@ -11,14 +11,14 @@
 
 namespace {
   /** @brief How many times `CountCall()` has run. */
-  int calls = 0;
+  int KCalls = 0;
 
   /**
-   * @brief Increments `calls`, to show that code after a passing check
+   * @brief Increments `KCalls`, to show that code after a passing check
    *        runs.
    */
   void CountCall() {
-    ++calls;
+    ++KCalls;
   }
 }
 
@@ -27,13 +27,13 @@ TEST(ExpectAcceptsTrueConditions) {
 }
 
 TEST(AssertAcceptsTrueConditionsAndContinues) {
-  calls = 0;
+  KCalls = 0;
 
   Assert(true);
 
   CountCall();
 
-  Expect(calls == 1);
+  Expect(KCalls == 1);
 }
 
 TEST(ExpectPanicCatchesPanic) {

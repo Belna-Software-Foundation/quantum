@@ -31,6 +31,8 @@ PackConstructorInitializers: NextLine
 ConstructorInitializerIndentWidth: 2
 BreakTemplateDeclarations: Yes
 SpaceAfterTemplateKeyword: false
+# Brace initializers get a space: `Size {4}`, `Foo {}`.
+SpaceBeforeCpp11BracedList: true
 
 # Wrap parameters before putting a return type on its own line.
 PenaltyReturnTypeOnItsOwnLine: 1000
@@ -48,7 +50,14 @@ QualifierAlignment: Leave
 
 AlignTrailingComments: true
 FixNamespaceComments: false
-SortIncludes: CaseSensitive
-IncludeBlocks: Preserve
+# Includes: one alphabetical block, case ignored. Files that also use
+# standard headers put those first, then a blank line, then Quantum headers.
+SortIncludes: CaseInsensitive
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '\.hpp>$'
+    Priority: 2
+  - Regex: '.*'
+    Priority: 1
 InsertNewlineAtEOF: true
 MaxEmptyLinesToKeep: 1
