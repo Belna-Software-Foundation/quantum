@@ -270,3 +270,56 @@ TEST(KernelVirtualMemoryPanicsOnTheWrongKindOfRelease) {
   machine.Virtual.Unmap(device);
   machine.Verify();
 }
+
+TEST(KernelVirtualMemoryDescribesAddressesOfTheArea) {
+  VirtualMemoryMachine machine(64 * MiB);
+  auto* memory = static_cast<UInt8*>(machine.Virtual.Allocate(3 * PageSize));
+  VirtualAddress start = VirtualAddress::FromPointer(memory);
+  AreaAddress mapped =
+    machine.Virtual.DescribeAddress(start + 2 * PageSize + 5);
+  AreaAddress guard = machine.Virtual.DescribeAddress(start + 3 * PageSize);
+  AreaAddress unused = machine.Virtual.DescribeAddress(start + 4 * PageSize);
+  AreaAddress outside =
+    machine.Virtual.DescribeAddress(Arch::KernelMappings::GetAreaEnd());
+
+  Expect(mapped.Kind == AreaAddressKind::Mapped);
+  Expect(mapped.RangeStart == start);
+  Expect(mapped.RangePageCount == 3);
+  Expect(guard.Kind == AreaAddressKind::GuardPage);
+  Expect(guard.RangeStart == start);
+  Expect(guard.RangePageCount == 3);
+  Expect(unused.Kind == AreaAddressKind::Unused);
+  Expect(outside.Kind == AreaAddressKind::Outside);
+
+  machine.Virtual.Free(memory);
+
+  Expect(
+    machine.Virtual.DescribeAddress(start).Kind == AreaAddressKind::Unused
+  );
+
+  machine.Verify();
+}
+
+TEST(KernelVirtualMemoryDescribesTheGuardPageOfAMappedPage) {
+  VirtualMemoryMachine machine(128 * MiB, 64 * MiB);
+  Page* page = machine.Allocator.AllocatePages(0, MemoryZone::HighMem);
+  auto* memory = static_cast<UInt8*>(machine.Virtual.MapPage(*page));
+  AreaAddress guard = machine.Virtual.DescribeAddress(
+    VirtualAddress::FromPointer(memory + PageSize)
+  );
+
+  Expect(guard.Kind == AreaAddressKind::GuardPage);
+  Expect(guard.RangeStart == VirtualAddress::FromPointer(memory));
+  Expect(guard.RangePageCount == 1);
+
+  machine.Virtual.Unmap(memory);
+  machine.Allocator.FreePages(page, 0);
+  machine.Verify();
+}
+
+TEST(KernelVirtualMemoryDescribesEverythingAsOutsideBeforeInitialize) {
+  KernelVirtualMemory virtualMemory;
+  VirtualAddress start = Arch::KernelMappings::GetAreaStart();
+
+  Expect(virtualMemory.DescribeAddress(start).Kind == AreaAddressKind::Outside);
+}

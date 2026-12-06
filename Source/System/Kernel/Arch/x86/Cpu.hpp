@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/Arch/x86/Cpu.hpp
- * @brief x86 processor primitives: interrupt control, spin hints and halt.
+ * @brief x86 processor primitives: setup, interrupt control, spin hints and
+ *        halt.
  * @details Portable code reaches them as `Arch::...`; LTO inlines them into
  *          callers.
  * @author Brandon Belna (bbelna@aol.com)
@@ -11,6 +12,18 @@
 #pragma once
 
 namespace Kernel::Arch::x86 {
+  /**
+   * @brief Sets up this processor's descriptor tables, so CPU exceptions
+   *        are reported instead of resetting the machine.
+   * @details Loads the kernel's own segments (the bootloader's may be gone),
+   *          a task state, and handlers for every exception; a page fault
+   *          goes to `Kernel::HandlePageFault()`. Call once, on the boot
+   *          processor, after `PhysicalMemory::InitializeDirectMap()`.
+   *          Interrupts stay disabled. Debug builds then check that an
+   *          exception reaches its handler and returns.
+   */
+  void InitializeCpu();
+
   /** @brief Disables maskable interrupts on this processor (`CLI`). */
   void DisableInterrupts();
 

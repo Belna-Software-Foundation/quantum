@@ -198,6 +198,28 @@ namespace Kernel {
     return Ranges.GetFreePageCount();
   }
 
+  AreaAddress KernelVirtualMemory::DescribeAddress(
+    VirtualAddress address
+  ) const {
+    AreaAddress description;
+    Result<VirtualRange> range = Ranges.FindRange(address);
+
+    if (range) {
+      VirtualRange found = range.GetValue();
+      VirtualAddress guard = found.Start + (found.PageCount - 1) * PageSize;
+
+      description.Kind = guard <= address
+        ? AreaAddressKind::GuardPage
+        : AreaAddressKind::Mapped;
+      description.RangeStart = found.Start;
+      description.RangePageCount = found.PageCount - 1;
+    } else if (Ranges.Contains(address)) {
+      description.Kind = AreaAddressKind::Unused;
+    }
+
+    return description;
+  }
+
   void KernelVirtualMemory::Verify() const {
     Ranges.Verify();
   }
@@ -240,8 +262,7 @@ namespace Kernel {
 
   Page* KernelVirtualMemory::GetMappedPage(VirtualAddress address) const {
     const PageFrameDatabase& database = Pages->GetAllocator().GetDatabase();
-    Result<PhysicalAddress> physical =
-      Arch::KernelMappings::Translate(address);
+    Result<PhysicalAddress> physical = Arch::KernelMappings::Translate(address);
 
     if (!physical) {
       Panic("KernelVirtualMemory: the address is not mapped");

@@ -7,12 +7,23 @@
  */
 
 #include <Arch/x86/Cpu.hpp>
+#include <Arch/x86/i586/DescriptorTables.hpp>
+#include <Arch/x86/i586/Exceptions.hpp>
+#include <Debug.hpp>
 #include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   namespace {
     /** @brief The interrupt enable flag (`IF`) in `EFLAGS`. */
     constexpr UInt32 FlagsInterruptEnable = 1 << 9;
+  }
+
+  void InitializeCpu() {
+    InitializeDescriptorTables();
+
+    if constexpr (IsDebugBuild) {
+      CheckExceptions();
+    }
   }
 
   bool AreInterruptsEnabled() {

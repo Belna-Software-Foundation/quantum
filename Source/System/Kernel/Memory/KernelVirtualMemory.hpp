@@ -16,6 +16,39 @@
 #include <Types.hpp>
 
 namespace Kernel {
+  /** @brief What an address is to `KernelVirtualMemory`. */
+  enum class AreaAddressKind {
+    /** @brief Not in the mapping area. */
+    Outside,
+
+    /** @brief In a part of the area that no range uses. */
+    Unused,
+
+    /** @brief In one of a range's mapped pages. */
+    Mapped,
+
+    /** @brief In the unmapped guard page after a range. */
+    GuardPage
+  };
+
+  /** @brief Where an address falls in the mapping area. */
+  struct AreaAddress {
+      /** @brief What the address is. */
+      AreaAddressKind Kind = AreaAddressKind::Outside;
+
+      /**
+       * @brief The first address of the range the address is in or guards;
+       *        only for `Mapped` and `GuardPage`.
+       */
+      VirtualAddress RangeStart;
+
+      /**
+       * @brief The number of mapped pages in that range, less its guard
+       *        page; only for `Mapped` and `GuardPage`.
+       */
+      Size RangePageCount = 0;
+  };
+
   /**
    * @brief Manages the kernel's mapping area, the addresses above the direct
    *        map that `Arch::KernelMappings` maps page by page.
@@ -94,6 +127,18 @@ namespace Kernel {
        * @return The number of free pages of address space.
        */
       [[nodiscard]] Size GetFreeAreaPageCount() const;
+
+      /**
+       * @brief Tells where an address falls in the area, to explain a fault.
+       * @details Takes no lock, so it works while reporting a fault that
+       *          happened while the area's bookkeeping was locked; nothing may
+       *          change the area meanwhile (see
+       *          `VirtualRangeAllocator::FindRange()`). Before `Initialize()`,
+       *          every address is `Outside`.
+       * @param address Any address.
+       * @return Where the address falls.
+       */
+      [[nodiscard]] AreaAddress DescribeAddress(VirtualAddress address) const;
 
       /** @brief Checks the area's bookkeeping; panics on an inconsistency. */
       void Verify() const;

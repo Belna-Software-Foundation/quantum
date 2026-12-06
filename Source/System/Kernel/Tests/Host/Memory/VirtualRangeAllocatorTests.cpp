@@ -169,6 +169,36 @@ TEST(VirtualRangeAllocatorTellsWhatItContains) {
   Expect(!span.Ranges.Contains(SpanStart - 1));
 }
 
+TEST(VirtualRangeAllocatorFindsTheRangeHoldingAnAddress) {
+  TestSpan span(16);
+
+  span.AllocateIndex(1);
+  span.AllocateIndex(3);
+  span.AllocateIndex(2);
+  span.Ranges.Free(PageAt(0));
+
+  Result<VirtualRange> first = span.Ranges.FindRange(PageAt(3) + 12);
+  Result<VirtualRange> second = span.Ranges.FindRange(PageAt(4));
+
+  Expect(first.HasValue());
+  Expect(first.GetValue().Start == PageAt(1));
+  Expect(first.GetValue().PageCount == 3);
+  Expect(second.HasValue());
+  Expect(second.GetValue().Start == PageAt(4));
+  Expect(second.GetValue().PageCount == 2);
+  Expect(span.Ranges.FindRange(PageAt(0)).GetError() == Error::NotFound);
+  Expect(span.Ranges.FindRange(PageAt(6)).GetError() == Error::NotFound);
+  Expect(span.Ranges.FindRange(PageAt(16)).GetError() == Error::NotFound);
+  Expect(span.Ranges.FindRange(SpanStart - 1).GetError() == Error::NotFound);
+}
+
+TEST(VirtualRangeAllocatorFindsNothingBeforeInitialize) {
+  VirtualRangeAllocator ranges;
+
+  Expect(ranges.FindRange(SpanStart).GetError() == Error::NotFound);
+  Expect(!ranges.Contains(SpanStart));
+}
+
 TEST(VirtualRangeAllocatorMatchesAModelUnderRandomUse) {
   constexpr Size PageCount = 300;
 
@@ -231,6 +261,30 @@ TEST(VirtualRangeAllocatorMatchesAModelUnderRandomUse) {
 
       starts[pick] = starts.back();
       starts.pop_back();
+    }
+
+    // Look up a random page in both.
+    Size page = random() % PageCount;
+    Result<VirtualRange> found = span.Ranges.FindRange(PageAt(page));
+
+    if (owner[page] == -1) {
+      Expect(!found.HasValue());
+    } else if (!found.HasValue()) {
+      Expect(found.HasValue());
+    } else {
+      Size start = page;
+      Size end = page + 1;
+
+      while (start > 0 && owner[start - 1] == owner[page]) {
+        --start;
+      }
+
+      while (end < PageCount && owner[end] == owner[page]) {
+        ++end;
+      }
+
+      Expect(found.GetValue().Start == PageAt(start));
+      Expect(found.GetValue().PageCount == end - start);
     }
 
     span.Ranges.Verify();

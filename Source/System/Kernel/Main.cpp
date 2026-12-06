@@ -8,6 +8,7 @@
 
 #include <Arch.hpp>
 #include <Boot/Multiboot2Information.hpp>
+#include <Console.hpp>
 #include <Debug.hpp>
 #include <Memory/MemoryManager.hpp>
 #include <Panic.hpp>
@@ -35,24 +36,6 @@ namespace Kernel {
      * @details "QUAN" in ASCII.
      */
     constexpr UInt32 MappingCheckValue = 0x5155'414E;
-
-    /**
-     * @brief Writes a number to the serial console in decimal.
-     * @param value The number.
-     */
-    void WriteSerialNumber(Size value) {
-      char digits[20];
-      Size count = 0;
-
-      do {
-        digits[count++] = static_cast<char>('0' + value % 10);
-        value /= 10;
-      } while (value != 0);
-
-      while (count > 0) {
-        Arch::WriteSerialCharacter(digits[--count]);
-      }
-    }
 
     /**
      * @brief Returns the physical address of a byte of the kernel image.
@@ -233,16 +216,14 @@ namespace Kernel {
         Arch::WriteSerial("Memory: ");
         Arch::WriteSerial(ZoneNames[zone]);
         Arch::WriteSerial(" ");
-        WriteSerialNumber(allocator.GetFreePageCount(kind) * PageSize / 1024);
+        WriteDecimal(allocator.GetFreePageCount(kind) * PageSize / 1024);
         Arch::WriteSerial(" KiB free of ");
-        WriteSerialNumber(
-          allocator.GetManagedPageCount(kind) * PageSize / 1024
-        );
+        WriteDecimal(allocator.GetManagedPageCount(kind) * PageSize / 1024);
         Arch::WriteSerial(" KiB\n");
       }
 
       Arch::WriteSerial("Memory: mapping area ");
-      WriteSerialNumber(
+      WriteDecimal(
         GetKernelVirtualMemory().GetFreeAreaPageCount() * PageSize / 1024
       );
       Arch::WriteSerial(" KiB free\n");
@@ -251,11 +232,12 @@ namespace Kernel {
 
   /**
    * @brief The kernel's C++ entry point, called by the arch entry code.
-   * @details Brings up the serial console, then memory management: the
-   *          direct map, the page allocator, page cache and heap, and the
-   *          kernel's mapping area. Reports the memory it found, then halts
-   *          this processor forever. Panics if a Multiboot2 bootloader did not
-   *          start the kernel, since the memory map comes from it.
+   * @details Brings up the serial console, the direct map, the processor's
+   *          exception handling, then memory management: the page
+   *          allocator, page cache and heap, and the kernel's mapping area.
+   *          Reports the memory it found, then halts this processor forever.
+   *          Panics if a Multiboot2 bootloader did not start the kernel,
+   *          since the memory map comes from it.
    * @param bootloaderMagic The magic value the bootloader passed in `EAX`.
    * @param bootInformation The physical address of the Multiboot2 boot
    *        information structure.
@@ -273,6 +255,7 @@ namespace Kernel {
       BootMemoryMap map;
 
       Arch::PhysicalMemory::InitializeDirectMap();
+      Arch::InitializeCpu();
 
       ReadBootMemoryMap(PhysicalAddress(bootInformation), map);
       InitializeMemoryManager(map);

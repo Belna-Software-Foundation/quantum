@@ -14,6 +14,15 @@
 #include <Types.hpp>
 
 namespace Kernel {
+  /** @brief A range of pages in use: where it starts and how long it is. */
+  struct VirtualRange {
+      /** @brief The range's first address. */
+      VirtualAddress Start;
+
+      /** @brief The number of pages in the range. */
+      Size PageCount = 0;
+  };
+
   /**
    * @brief Hands out ranges of whole pages from a span of virtual addresses.
    * @details Tracks addresses only; it maps nothing. Two bitmaps with a bit
@@ -68,6 +77,20 @@ namespace Kernel {
       [[nodiscard]] Size GetRangePageCount(VirtualAddress start) const;
 
       /**
+       * @brief Finds the range in use that holds an address.
+       * @details Does not take the lock, so it can describe a fault that
+       *          happened while the lock was held. The caller must make sure
+       *          nothing changes the allocator meanwhile, as when reporting a
+       *          fatal fault with one processor running.
+       * @param address Any address.
+       * @return The range; `Error::NotFound` if the address is outside the
+       *         span or on a free page.
+       */
+      [[nodiscard]] Result<VirtualRange> FindRange(
+        VirtualAddress address
+      ) const;
+
+      /**
        * @brief Tells whether an address is inside the span.
        * @param address The address.
        * @return `true` if it is in the span, in use or not.
@@ -119,7 +142,8 @@ namespace Kernel {
 
       /**
        * @brief Returns the length of the range starting at a page.
-       * @details The caller holds `Lock`.
+       * @details The caller holds `Lock`, or keeps the bitmaps from changing
+       *          some other way (see `FindRange()`).
        * @param first The range's first page.
        * @return The number of pages in the range.
        */

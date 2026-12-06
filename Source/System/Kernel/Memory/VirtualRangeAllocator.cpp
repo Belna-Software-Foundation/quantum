@@ -95,6 +95,37 @@ namespace Kernel {
     return CountRangePages(IndexOfRangeStart(start));
   }
 
+  Result<VirtualRange> VirtualRangeAllocator::FindRange(
+    VirtualAddress address
+  ) const {
+    if (!Contains(address)) {
+      return Result<VirtualRange>::Failure(Error::NotFound);
+    } else {
+      Size first = Size(address - Start) / PageSize;
+
+      if (!IsSet(Used, first)) {
+        return Result<VirtualRange>::Failure(Error::NotFound);
+      } else {
+        // Walk back to the page after a free page or after another range's
+        // end.
+        while (
+          first > 0 &&
+          IsSet(Used, first - 1) &&
+          !IsSet(Ends, first - 1)
+        ) {
+          --first;
+        }
+
+        VirtualRange range {
+          .Start = Start + first * PageSize,
+          .PageCount = CountRangePages(first)
+        };
+
+        return Result<VirtualRange>::Success(range);
+      }
+    }
+  }
+
   bool VirtualRangeAllocator::Contains(VirtualAddress address) const {
     return Start <= address && Size(address - Start) / PageSize < PageCount;
   }

@@ -63,8 +63,9 @@ so give new templates a host test.
   is the only place that picks the architecture (`QUANTUM_ARCH_X86` →
   `namespace Kernel::Arch { using namespace x86; }`). Its umbrella header
   exposes only `Cpu`, `CurrentCpu`, `KernelMappings`, `PhysicalMemory` and
-  `Serial`. Port I/O, paging control (`Paging.hpp`), `Layout` and the i586 page
-  table entries stay x86-internal.
+  `Serial`. Port I/O, paging control (`Paging.hpp`), `Layout`, the i586 page
+  table entries, the descriptor tables and the exception entry code stay
+  x86-internal.
 - There is no x86_64 port; it will come back later as amd64.
 - The kernel builds everything except `Main.cpp` and `Entry.asm` into static
   libraries, so code that nothing references stays out of the image.
@@ -80,14 +81,24 @@ so give new templates a host test.
   backed page by page, HighMem first), `MapDevice()` (uncached) and
   `MapPage()` (HighMem pages; direct-mapped pages need no mapping). Code
   should go through it rather than call `Arch::KernelMappings` directly.
+- CPU exceptions: `Arch::InitializeCpu()` loads the kernel's own GDT, a task
+  state and an IDT for vectors 0–31 (`Arch/x86/i586/DescriptorTables`,
+  `Exceptions`). A double fault switches to a separate task with its own
+  stack, so a broken kernel stack is still reported. Page faults go to the
+  portable `HandlePageFault()` (`Memory/PageFault`), which nothing can
+  resolve yet; it explains the address (null page, guard page, unused area)
+  using `KernelVirtualMemory::DescribeAddress()`, which takes no lock. Every
+  other exception except `INT3` reports the registers and panics. Hardware
+  interrupts stay disabled; the PIC is not set up yet.
 - Host tests run the memory code over fakes: fake physical memory is a
   `memfd` mapped as the arena, and the fake `KernelMappings` maps its pages
   into a reserved area, so writes through a mapping really reach the frame.
-- Boot order in `Main`: serial, direct map, Multiboot2 memory map (with the
-  kernel image and boot information reserved), `InitializeMemoryManager`
-  (page allocator, page cache, heap, `KernelMappings`, `KernelVirtualMemory`),
-  then debug-only self-checks of `KernelMappings` and `KernelVirtualMemory`,
-  then the memory report.
+- Boot order in `Main`: serial, direct map, `InitializeCpu` (debug builds
+  check that `INT3` comes back through its handler), Multiboot2 memory map
+  (with the kernel image and boot information reserved),
+  `InitializeMemoryManager` (page allocator, page cache, heap,
+  `KernelMappings`, `KernelVirtualMemory`), then debug-only self-checks of
+  `KernelMappings` and `KernelVirtualMemory`, then the memory report.
 - No global constructors run; global kernel objects must be
   constant-initialized.
 
