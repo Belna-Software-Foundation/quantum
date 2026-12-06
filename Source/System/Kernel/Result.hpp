@@ -197,7 +197,7 @@ namespace Kernel {
        * @details `HoldsValue` must already be set to `other`'s. Nothing may be
        *          alive in the union.
        * @tparam OtherType A reference to `Result`: copies from an lvalue, moves
-       *         from an rvalue.
+       *                   from an rvalue.
        * @param other The result to copy or move from.
        */
       template<typename OtherType>

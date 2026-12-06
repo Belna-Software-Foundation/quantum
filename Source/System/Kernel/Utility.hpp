@@ -28,7 +28,7 @@ namespace Kernel {
    * @brief Equivalent of `std::forward`.
    * @details The overload for lvalues.
    * @tparam ObjectType The forwarding reference's template argument, given
-   *         explicitly.
+   *                    explicitly.
    * @param object The object to forward.
    * @return `object` as an rvalue reference if `ObjectType` is not an lvalue
    *         reference, otherwise as an lvalue reference.
@@ -44,7 +44,7 @@ namespace Kernel {
    * @brief Equivalent of `std::forward`.
    * @details The overload for rvalues.
    * @tparam ObjectType The forwarding reference's template argument, given
-   *         explicitly.
+   *                    explicitly.
    * @param object The object to forward.
    * @return `object` as an rvalue reference.
    */

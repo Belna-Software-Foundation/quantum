@@ -25,7 +25,7 @@ namespace Testing {
    *          in hosted builds, if it panics unexpectedly.
    * @param write Where to write the report.
    * @param filter Substring a test's name must contain; `nullptr` runs all
-   *        tests.
+   *               tests.
    * @return The number of failed tests.
    */
   UInt32 RunAllTests(WriteFunction write, const char* filter = nullptr);

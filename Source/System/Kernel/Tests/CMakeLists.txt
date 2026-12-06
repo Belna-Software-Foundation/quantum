@@ -74,6 +74,14 @@ add_library(
 )
 target_link_libraries(KernelBoot PUBLIC HostOptions HostFakes)
 
+# Interrupt dispatch and the clock are bookkeeping that reaches no hardware.
+add_library(
+  KernelCore STATIC
+  ${KernelDirectory}/Interrupts/InterruptDispatcher.cpp
+  ${KernelDirectory}/Time/Clock.cpp
+)
+target_link_libraries(KernelCore PUBLIC HostOptions HostFakes)
+
 add_library(TestFramework STATIC Framework/TestRunner.cpp)
 target_link_libraries(TestFramework PUBLIC HostOptions)
 
@@ -86,6 +94,7 @@ add_executable(
   Host/Arch/PhysicalMemoryTests.cpp
   Host/Boot/Multiboot2InformationTests.cpp
   Host/Framework/TestFrameworkTests.cpp
+  Host/Interrupts/InterruptDispatcherTests.cpp
   Host/Memory/HeapTests.cpp
   Host/Memory/KernelVirtualMemoryTests.cpp
   Host/Memory/PageAllocatorInitializationTests.cpp
@@ -96,10 +105,12 @@ add_executable(
   Host/Memory/TypesTests.cpp
   Host/Memory/VirtualRangeAllocatorTests.cpp
   Host/Sync/SpinlockTests.cpp
+  Host/Time/ClockTests.cpp
 )
 target_link_libraries(
   HostTests PRIVATE
   KernelBoot
+  KernelCore
   KernelMemory
   TestFramework
 )

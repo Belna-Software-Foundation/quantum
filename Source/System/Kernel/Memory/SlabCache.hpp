@@ -132,7 +132,7 @@ namespace Kernel {
        *          `nullptr`; in debug builds, also if it is not an allocated
        *          object of this cache.
        * @param object The object to free, in its constructed state if the
-       *        cache has a constructor.
+       *               cache has a constructor.
        */
       void Free(void* object);
 

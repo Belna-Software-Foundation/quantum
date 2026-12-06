@@ -4,8 +4,9 @@
 # KernelMemory   memory management, shared with the host tests
 #                (CMake/KernelMemorySources.cmake)
 # KernelLibrary  everything else: the arch code, the seams' real
-#                implementations, memory bring-up, page fault reports, boot
-#                information parsing (also built into the host tests), the
+#                implementations, memory bring-up, page fault reports,
+#                interrupt dispatch and the clock, boot information parsing
+#                (the last three also built into the host tests), the
 #                console, and the C/C++ runtime pieces
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/CMake)
@@ -22,7 +23,9 @@ if(ArchitectureFamily STREQUAL x86)
   set(ArchSources
     Arch/x86/Cpu.cpp
     Arch/x86/CurrentCpu.cpp
+    Arch/x86/InterruptController.cpp
     Arch/x86/Serial.cpp
+    Arch/x86/Timer.cpp
   )
 endif()
 
@@ -31,8 +34,9 @@ if(Architecture STREQUAL i586)
     Arch/x86/i586/Cpu.cpp
     Arch/x86/i586/DescriptorTables.asm
     Arch/x86/i586/DescriptorTables.cpp
-    Arch/x86/i586/Exceptions.asm
     Arch/x86/i586/Exceptions.cpp
+    Arch/x86/i586/Interrupts.asm
+    Arch/x86/i586/Interrupts.cpp
     Arch/x86/i586/Memory/KernelMappings.cpp
     Arch/x86/i586/Memory/PageDirectory.cpp
     Arch/x86/i586/Memory/PhysicalMemory.cpp
@@ -44,11 +48,15 @@ add_library(
   Boot/Multiboot2Information.cpp
   CompilerSupport.cpp
   Console.cpp
+  Interrupts/InterruptDispatcher.cpp
+  Interrupts/Interrupts.cpp
   Memory/MemoryManager.cpp
   Memory/PageFault.cpp
   New.cpp
   Panic.cpp
   Sync/Spinlock.cpp
+  Time/Clock.cpp
+  Time/SystemClock.cpp
   ${ArchSources}
 )
 target_link_libraries(KernelLibrary PUBLIC KernelOptions)

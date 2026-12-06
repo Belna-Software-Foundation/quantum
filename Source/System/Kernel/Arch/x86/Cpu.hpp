@@ -58,6 +58,13 @@ namespace Kernel::Arch::x86 {
   void SpinWaitHint();
 
   /**
+   * @brief Waits for the next interrupt (`HLT`).
+   * @details Returns after the interrupt's handler has run. With interrupts
+   *          disabled it would never return, so call it with them enabled.
+   */
+  void WaitForInterrupt();
+
+  /**
    * @brief Stops this processor for good: disables interrupts and halts,
    *        halting again if anything wakes it.
    */

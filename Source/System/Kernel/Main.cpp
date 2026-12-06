@@ -10,8 +10,10 @@
 #include <Boot/Multiboot2Information.hpp>
 #include <Console.hpp>
 #include <Debug.hpp>
+#include <Interrupts/Interrupts.hpp>
 #include <Memory/MemoryManager.hpp>
 #include <Panic.hpp>
+#include <Time/SystemClock.hpp>
 #include <Types.hpp>
 
 extern "C" {
@@ -38,6 +40,15 @@ namespace Kernel {
     constexpr UInt32 MappingCheckValue = 0x5155'414E;
 
     /**
+     * @brief How long `CheckClock()` spins waiting for the first tick.
+     * @details Far longer than one tick (1 ms) takes on any machine.
+     */
+    constexpr Size ClockCheckSpinLimit = 100'000'000;
+
+    /** @brief How long `CheckClock()` sleeps, in milliseconds. */
+    constexpr UInt64 ClockCheckSleep = 10;
+
+    /**
      * @brief Returns the physical address of a byte of the kernel image.
      * @param byte The byte.
      * @return Its physical address.
@@ -54,7 +65,7 @@ namespace Kernel {
      * @details Needs the direct map. Panics if the boot information is not
      *          inside it.
      * @param informationAddress The physical address of the Multiboot2 boot
-     *        information.
+     *                           information.
      * @param map The map to fill.
      */
     void ReadBootMemoryMap(
@@ -147,7 +158,7 @@ namespace Kernel {
     /**
      * @brief Checks `KernelVirtualMemory` end to end.
      * @details Allocates a few pages, fills them, and frees them; then maps
-     *          a HighMem page, if the machine has any, and writes through the
+     *          a high mem page, if the machine has any, and writes through the
      *          mapping. Panics if the area or the free page counts do not
      *          come back as they were. Debug builds only; release builds
      *          leave it out.
@@ -204,6 +215,55 @@ namespace Kernel {
     }
 
     /**
+     * @brief Checks that timer interrupts arrive and that `Sleep()` waits
+     *        long enough.
+     * @details Needs interrupts enabled. Panics if no tick arrives within
+     *          `ClockCheckSpinLimit` spins, or if `Sleep()` returns early.
+     *          Debug builds only; release builds leave it out.
+     */
+    [[maybe_unused]] void CheckClock() {
+      const Clock& clock = GetSystemClock();
+      UInt64 start = clock.GetTicks();
+      Size spins = 0;
+
+      while (clock.GetTicks() == start && spins < ClockCheckSpinLimit) {
+        Arch::SpinWaitHint();
+        ++spins;
+      }
+
+      if (clock.GetTicks() == start) {
+        Panic("Main: no timer interrupt arrived");
+      } else {
+        UInt64 before = clock.GetMilliseconds();
+
+        Sleep(ClockCheckSleep);
+
+        if (clock.GetMilliseconds() - before < ClockCheckSleep) {
+          Panic("Main: Sleep returned early");
+        }
+      }
+    }
+
+    /**
+     * @brief Writes the clock's time and the interrupt counts to the
+     *        console.
+     */
+    void ReportClock() {
+      const InterruptDispatcher& interrupts = GetInterruptDispatcher();
+
+      Arch::WriteSerial("Clock: ");
+      WriteDecimal(Clock::TickFrequency);
+      Arch::WriteSerial(" Hz, ");
+      WriteDecimal(static_cast<Size>(GetSystemClock().GetMilliseconds()));
+      Arch::WriteSerial(" ms since the timer started\n");
+      Arch::WriteSerial("Interrupts: ");
+      WriteDecimal(interrupts.GetHandledCount(Arch::TimerInterruptLine));
+      Arch::WriteSerial(" timer, ");
+      WriteDecimal(interrupts.GetUnhandledCount());
+      Arch::WriteSerial(" unhandled\n");
+    }
+
+    /**
      * @brief Writes each zone's free and managed memory, and the free part of
      *        the mapping area, to the console.
      */
@@ -233,14 +293,16 @@ namespace Kernel {
   /**
    * @brief The kernel's C++ entry point, called by the arch entry code.
    * @details Brings up the serial console, the direct map, the processor's
-   *          exception handling, then memory management: the page
-   *          allocator, page cache and heap, and the kernel's mapping area.
-   *          Reports the memory it found, then halts this processor forever.
+   *          exception handling and the interrupt controller, then memory
+   *          management: the page allocator, page cache and heap, and the
+   *          kernel's mapping area. Then starts the clock and enables
+   *          interrupts. Reports the memory it found and the clock, then
+   *          halts this processor forever.
    *          Panics if a Multiboot2 bootloader did not start the kernel,
    *          since the memory map comes from it.
    * @param bootloaderMagic The magic value the bootloader passed in `EAX`.
    * @param bootInformation The physical address of the Multiboot2 boot
-   *        information structure.
+   *                        information structure.
    */
   extern "C" [[noreturn]] void Main(
     UInt32 bootloaderMagic,
@@ -256,6 +318,7 @@ namespace Kernel {
 
       Arch::PhysicalMemory::InitializeDirectMap();
       Arch::InitializeCpu();
+      InitializeInterrupts();
 
       ReadBootMemoryMap(PhysicalAddress(bootInformation), map);
       InitializeMemoryManager(map);
@@ -265,7 +328,15 @@ namespace Kernel {
         CheckKernelVirtualMemory();
       }
 
+      InitializeSystemClock();
+      Arch::EnableInterrupts();
+
+      if constexpr (IsDebugBuild) {
+        CheckClock();
+      }
+
       ReportMemory();
+      ReportClock();
 
       Arch::HaltForever();
     }

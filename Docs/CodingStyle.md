@@ -348,7 +348,13 @@ every host test build define.
 - Doxygen `/** ... */` blocks, never `///`.
 - Tag order: `@brief`, `@details`, then `@tparam` / `@param` / `@return`. File
   headers use `@file`, `@brief`, `@author`, `@copyright`.
-- No blank lines between tags. Continuation lines line up after the tag text.
+- No blank lines between tags. Continuation lines line up after the tag text;
+  for `@param` and `@tparam`, under the description, past the parameter name:
+
+  ```cpp
+  * @param informationAddress The physical address of the Multiboot2 boot
+  *                           information.
+  ```
 - Anything longer than the brief goes in an explicit `@details`, never as bare
   prose after a blank line.
 - Code in doc text is in backticks: entity names, parameter names when they mean

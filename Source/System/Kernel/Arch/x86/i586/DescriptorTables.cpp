@@ -9,6 +9,7 @@
 
 #include <Arch/x86/i586/DescriptorTables.hpp>
 #include <Arch/x86/i586/Exceptions.hpp>
+#include <Arch/x86/i586/Interrupts.hpp>
 #include <Arch/x86/i586/Memory/PageDirectory.hpp>
 #include <Macros.hpp>
 
@@ -254,14 +255,14 @@ namespace Kernel::Arch::x86 {
         )
       };
 
-      for (UInt32 vector = 0; vector < ExceptionVectorCount; ++vector) {
+      for (UInt32 vector = 0; vector < InterruptEntryCount; ++vector) {
         if (vector == DoubleFaultVector) {
           KGateDescriptors[vector] =
             MakeGate(DoubleFaultTaskSelector, 0, TaskGate);
         } else {
           KGateDescriptors[vector] = MakeGate(
             KernelCodeSelector,
-            ExceptionEntries[vector],
+            InterruptEntries[vector],
             InterruptGate
           );
         }

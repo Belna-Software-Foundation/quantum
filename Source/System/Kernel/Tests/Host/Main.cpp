@@ -28,7 +28,7 @@ namespace {
  * @brief Runs the tests whose names contain the optional filter argument.
  * @param argumentCount The number of command-line arguments.
  * @param arguments The command-line arguments; `arguments[1]`, if present,
- *        is the filter.
+ *                  is the filter.
  * @return `0` if every test passed, otherwise `1`.
  */
 int main(int argumentCount, char** arguments) {

@@ -54,7 +54,7 @@ namespace {
        * @brief Appends a tag with no content but its header.
        * @param type The tag's type.
        * @param length The tag's size to record, header included; may be
-       *        too small to be valid.
+       *               too small to be valid.
        */
       void AddTag(UInt32 type, UInt32 length) {
         Append32(type);
@@ -69,7 +69,7 @@ namespace {
        * @brief Appends a memory map tag.
        * @param entries The regions.
        * @param entryLength The size to record for each entry. Longer entries
-       *        are padded with zeros; shorter ones are cut off.
+       *                    are padded with zeros; shorter ones are cut off.
        */
       void AddMemoryMap(
         const std::vector<MemoryMapEntry>& entries,

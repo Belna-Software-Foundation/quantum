@@ -18,7 +18,7 @@ namespace Kernel::Arch::x86 {
 
   /**
    * @brief The kernel's data and stack segment: flat, 4 GiB, ring 0.
-   * @details Must match `Exceptions.asm`.
+   * @details Must match `Interrupts.asm`.
    */
   inline constexpr UInt16 KernelDataSelector = 0x10;
 
@@ -124,9 +124,10 @@ namespace Kernel::Arch::x86 {
   /**
    * @brief Loads this processor's GDT, segment registers, task register and
    *        IDT.
-   * @details The IDT sends exceptions 0 to 31 to `Exceptions.asm`, except
-   *          double faults, which switch to a task with its own stack, so
-   *          one caused by a broken kernel stack can still be reported. Call
+   * @details The IDT sends exceptions 0 to 31 and the interrupt
+   *          controller's lines (32 to 47) to `Interrupts.asm`, except double
+   *          faults, which switch to a task with its own stack, so one caused
+   *          by a broken kernel stack can still be reported. Call
    *          once, after the kernel page directory is loaded: the double
    *          fault task runs on it.
    */

@@ -47,6 +47,10 @@ namespace Kernel::Arch::x86 {
     std::this_thread::yield();
   }
 
+  void WaitForInterrupt() {
+    std::this_thread::yield();
+  }
+
   void HaltForever() {
     Panic("HaltForever called");
   }

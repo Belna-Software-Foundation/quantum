@@ -30,7 +30,7 @@ namespace Kernel {
       /**
        * @brief Reads the structure at `start`.
        * @param start The structure's first byte; 8-byte aligned, as the
-       *        bootloader places it.
+       *              bootloader places it.
        */
       explicit Multiboot2Information(const void* start)
         : Start(static_cast<const UInt8*>(start)) {}

@@ -47,7 +47,7 @@ namespace Kernel {
        * @param start The span's first address; page-aligned.
        * @param pageCount The number of pages in the span.
        * @param bitmaps Storage for both bitmaps: `2 * GetBitmapWordCount()`
-       *        words, which this clears and keeps using.
+       *                words, which this clears and keeps using.
        */
       void Initialize(VirtualAddress start, Size pageCount, UInt32* bitmaps);
 

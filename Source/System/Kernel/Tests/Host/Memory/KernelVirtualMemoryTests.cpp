@@ -38,7 +38,8 @@ namespace {
        * @brief Sets up a PC with the given RAM.
        * @param memoryBytes The total RAM of the machine, in bytes.
        * @param directMapBytes Where the direct map ends, in bytes; RAM above
-       *        it is HighMem. 0 puts all of RAM in the direct map.
+       *                       it is HighMem. 0 puts all of RAM in the direct
+       *                       map.
        */
       explicit VirtualMemoryMachine(
         UInt64 memoryBytes,

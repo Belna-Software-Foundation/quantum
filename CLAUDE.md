@@ -44,7 +44,8 @@ so give new templates a host test.
   (`<Memory/PageAllocator.hpp>`).
   - `Arch/x86/`: code valid on every x86 subarch. `Arch/x86/i586/`: i586-only
     code, the entry point (`Entry.asm`) and the linker script (`Kernel.ld`).
-  - `Memory/`, `Sync/`: portable subsystems, all in namespace `Kernel`.
+  - `Memory/`, `Sync/`, `Interrupts/`, `Time/`: portable subsystems, all in
+    namespace `Kernel`.
     `Memory/MemoryManager` brings up the page allocator, page cache, heap and
     `KernelVirtualMemory`, and owns the global instances.
   - `Boot/`: readers for what the bootloader passes (`Multiboot2Information`).
@@ -62,9 +63,10 @@ so give new templates a host test.
 - Portable code calls architecture code only as `Arch::...`. `Kernel/Arch.hpp`
   is the only place that picks the architecture (`QUANTUM_ARCH_X86` →
   `namespace Kernel::Arch { using namespace x86; }`). Its umbrella header
-  exposes only `Cpu`, `CurrentCpu`, `KernelMappings`, `PhysicalMemory` and
-  `Serial`. Port I/O, paging control (`Paging.hpp`), `Layout`, the i586 page
-  table entries, the descriptor tables and the exception entry code stay
+  exposes only `Cpu`, `CurrentCpu`, `InterruptController`, `KernelMappings`,
+  `PhysicalMemory`, `Serial` and `Timer`. Port I/O, paging control
+  (`Paging.hpp`), `Layout`, the i586 page table entries, the descriptor
+  tables, the interrupt entry code and `HardwareInterrupts.hpp` stay
   x86-internal.
 - There is no x86_64 port; it will come back later as amd64.
 - The kernel builds everything except `Main.cpp` and `Entry.asm` into static
@@ -88,17 +90,27 @@ so give new templates a host test.
   portable `HandlePageFault()` (`Memory/PageFault`), which nothing can
   resolve yet; it explains the address (null page, guard page, unused area)
   using `KernelVirtualMemory::DescribeAddress()`, which takes no lock. Every
-  other exception except `INT3` reports the registers and panics. Hardware
-  interrupts stay disabled; the PIC is not set up yet.
+  other exception except `INT3` reports the registers and panics.
+- Hardware interrupts: the 8259 PICs are remapped to vectors 32–47 with every
+  line masked (`Arch/x86/InterruptController`); `Interrupts.asm` has entries
+  for all 48 vectors and `HandleInterrupt` routes them. A line's interrupt
+  goes to the portable `HandleInterruptLine()` and the `InterruptDispatcher`
+  table (`Interrupts/`); `SetInterruptHandler()` sets a handler and unmasks
+  the line. Handlers run with interrupts disabled; spurious IRQ 7/15 are
+  dropped in the arch code. The PIT (`Arch/x86/Timer`) ticks line 0 at
+  `Clock::TickFrequency` (1000 Hz) into the system clock (`Time/`), which
+  backs `Sleep()`. Only the timer line is unmasked.
 - Host tests run the memory code over fakes: fake physical memory is a
   `memfd` mapped as the arena, and the fake `KernelMappings` maps its pages
   into a reserved area, so writes through a mapping really reach the frame.
 - Boot order in `Main`: serial, direct map, `InitializeCpu` (debug builds
-  check that `INT3` comes back through its handler), Multiboot2 memory map
-  (with the kernel image and boot information reserved),
-  `InitializeMemoryManager` (page allocator, page cache, heap,
-  `KernelMappings`, `KernelVirtualMemory`), then debug-only self-checks of
-  `KernelMappings` and `KernelVirtualMemory`, then the memory report.
+  check that `INT3` comes back through its handler), `InitializeInterrupts`
+  (PICs, all masked), Multiboot2 memory map (with the kernel image and boot
+  information reserved), `InitializeMemoryManager` (page allocator, page
+  cache, heap, `KernelMappings`, `KernelVirtualMemory`), then debug-only
+  self-checks of `KernelMappings` and `KernelVirtualMemory`, then the system
+  clock and `Arch::EnableInterrupts()` (debug builds check that ticks arrive
+  and `Sleep()` waits long enough), then the memory and clock report.
 - No global constructors run; global kernel objects must be
   constant-initialized.
 

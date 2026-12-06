@@ -37,6 +37,10 @@ namespace Kernel::Arch::x86 {
     asm volatile("pause");
   }
 
+  void WaitForInterrupt() {
+    asm volatile("hlt" : : : "memory");
+  }
+
   void HaltForever() {
     for (;;) {
       asm volatile("cli\n\thlt" : : : "memory");

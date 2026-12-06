@@ -143,7 +143,7 @@ namespace Kernel::Arch::x86 {
      * @param frame The saved registers.
      * @param faultAddress `CR2` as it was on entry.
      */
-    void ReportException(const ExceptionFrame& frame, UInt32 faultAddress) {
+    void ReportException(const InterruptFrame& frame, UInt32 faultAddress) {
       UInt32 esp = static_cast<UInt32>(
         reinterpret_cast<UIntPtr>(&frame.EFlags + 1)
       );
@@ -167,7 +167,7 @@ namespace Kernel::Arch::x86 {
      * @param frame The saved registers.
      * @return `true`: execution always resumes after a breakpoint.
      */
-    bool HandleBreakpoint(const ExceptionFrame& frame) {
+    bool HandleBreakpoint(const InterruptFrame& frame) {
       if (KExpectingBreakpoint) {
         KExpectingBreakpoint = false;
       } else {
@@ -186,7 +186,7 @@ namespace Kernel::Arch::x86 {
      * @return `true` if the fault was resolved.
      */
     bool HandlePageFaultException(
-      const ExceptionFrame& frame,
+      const InterruptFrame& frame,
       UInt32 faultAddress
     ) {
       PageFault fault {
@@ -202,7 +202,7 @@ namespace Kernel::Arch::x86 {
     }
   }
 
-  void HandleException(ExceptionFrame& frame) {
+  void HandleException(InterruptFrame& frame) {
     UInt32 faultAddress = ReadFaultAddress();
 
     if (KExceptionDepth != 0) {

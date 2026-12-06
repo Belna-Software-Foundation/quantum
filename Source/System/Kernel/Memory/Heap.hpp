@@ -70,7 +70,7 @@ namespace Kernel {
       /**
        * @brief Gets one of the heap's size-class caches.
        * @param index The size class, from `0` (`SmallestSize` bytes) to
-       *        `SizeClassCount - 1` (`LargestSlabSize` bytes).
+       *              `SizeClassCount - 1` (`LargestSlabSize` bytes).
        * @return The size class's slab cache.
        */
       [[nodiscard]] const SlabCache& GetSizeClass(Size index) const {
