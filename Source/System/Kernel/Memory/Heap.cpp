@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Memory/Heap.cpp
- * @brief General-purpose kernel memory: power-of-two slab size classes, with
- *        large requests served as page blocks.
+ * @brief Implements general-purpose kernel memory: power-of-two slab size
+ *        classes, with large requests served as page blocks.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -13,7 +13,9 @@
 
 namespace Kernel {
   namespace {
-    /** @brief The name of each size class's slab cache, smallest first. */
+    /**
+     * @brief The name of each size class's slab cache, smallest first.
+     */
     constexpr const char* SizeClassNames[Heap::SizeClassCount] = {
       "Heap 8",
       "Heap 16",
@@ -29,14 +31,6 @@ namespace Kernel {
     static_assert(
       Heap::SmallestSize << (Heap::SizeClassCount - 1) == Heap::LargestSlabSize
     );
-
-    /**
-     * @brief The kernel heap.
-     * @details No constructor runs for globals in the kernel, so this must be
-     *          constant initialized (the linker script fails the link
-     *          otherwise).
-     */
-    Heap KHeap;
 
     /**
      * @brief Finds the smallest page-block order whose block holds a number
@@ -56,8 +50,10 @@ namespace Kernel {
     }
   }
 
+  Heap KernelHeap;
+
   void Heap::Initialize(PageCache& pageCache) {
-    this->Pages = &pageCache;
+    Pages = &pageCache;
 
     Magazines.Initialize(
       {
@@ -105,11 +101,13 @@ namespace Kernel {
           // stray pointer.
           page->Owner = this;
 
-          PageFrameNumber frame =
-            Pages->GetAllocator().GetDatabase().GetFrame(*page);
+          PageFrameNumber frame = Pages->GetAllocator()
+            .GetDatabase()
+            .GetFrame(*page);
 
-          return Arch::PhysicalMemory::ToVirtual(frame.ToAddress())
-            .ToPointer<void>();
+          return Arch::PhysicalMemory::ToVirtual(
+            frame.ToAddress()
+          ).ToPointer<void>();
         }
       }
     }
@@ -120,8 +118,9 @@ namespace Kernel {
       return;
     } else {
       const PageFrameDatabase& database = Pages->GetAllocator().GetDatabase();
-      PhysicalAddress physical =
-        Arch::PhysicalMemory::ToPhysical(VirtualAddress::FromPointer(memory));
+      PhysicalAddress physical = Arch::PhysicalMemory::ToPhysical(
+        VirtualAddress::FromPointer(memory)
+      );
       PageFrameNumber frame = PageFrameNumber::Containing(physical);
 
       if (!database.Contains(frame)) {
@@ -172,17 +171,5 @@ namespace Kernel {
     for (const SlabCache& cache : SizeClasses) {
       cache.Verify();
     }
-  }
-
-  Heap& GetKernelHeap() {
-    return KHeap;
-  }
-
-  void* AllocateMemory(Size bytes) {
-    return KHeap.Allocate(bytes);
-  }
-
-  void FreeMemory(void* memory) {
-    KHeap.Free(memory);
   }
 }

@@ -1,14 +1,13 @@
 /**
  * @file System/Kernel/Arch/x86/i586/Exceptions.cpp
- * @brief i586 CPU exception handling: reports the processor state, and hands
- *        page faults to portable code.
+ * @brief Implements i586 CPU exception handling: reports the processor state,
+ *        and hands page faults to portable code.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Arch/x86/Cpu.hpp>
-#include <Arch/x86/Serial.hpp>
+#include <Arch/x86/CPU.hpp>
 #include <Arch/x86/i586/DescriptorTables.hpp>
 #include <Arch/x86/i586/Exceptions.hpp>
 #include <Console.hpp>
@@ -17,7 +16,9 @@
 
 namespace Kernel::Arch::x86 {
   namespace {
-    /** @brief The name of each exception vector, for reports. */
+    /**
+     * @brief The name of each exception vector, for reports.
+     */
     constexpr const char* ExceptionNames[ExceptionVectorCount] = {
       "divide error (#DE)",
       "debug (#DB)",
@@ -53,32 +54,42 @@ namespace Kernel::Arch::x86 {
       "reserved"
     };
 
-    /** @brief Page fault error code bit: the page was present. */
+    /**
+     * @brief Page fault error code bit: the page was present.
+     */
     constexpr UInt32 PageFaultPresent = 1 << 0;
 
-    /** @brief Page fault error code bit: the access was a write. */
+    /**
+     * @brief Page fault error code bit: the access was a write.
+     */
     constexpr UInt32 PageFaultWrite = 1 << 1;
 
-    /** @brief Page fault error code bit: the processor was in ring 3. */
+    /**
+     * @brief Page fault error code bit: the processor was in ring 3.
+     */
     constexpr UInt32 PageFaultUser = 1 << 2;
 
-    /** @brief Page fault error code bit: an instruction fetch. */
+    /**
+     * @brief Page fault error code bit: an instruction fetch.
+     */
     constexpr UInt32 PageFaultInstructionFetch = 1 << 4;
 
-    /** @brief The value `CheckExceptions()` expects to survive `INT3`. */
+    /**
+     * @brief The value @ref CheckExceptions expects to survive `INT3`.
+     */
     constexpr UInt32 CheckValue = 0x5155'414E;
 
     /**
      * @brief How many exceptions this processor is handling.
      * @details One processor until SMP bring-up exists.
      */
-    UInt32 KExceptionDepth = 0;
+    UInt32 ExceptionDepth = 0;
 
     /**
-     * @brief Set while `CheckExceptions()` waits for its breakpoint, which
+     * @brief Set while @ref CheckExceptions waits for its breakpoint, which
      *        is then taken silently.
      */
-    bool KExpectingBreakpoint = false;
+    bool ExpectingBreakpoint = false;
 
     /**
      * @brief Reads `CR2`, the address of the last page fault.
@@ -94,14 +105,13 @@ namespace Kernel::Arch::x86 {
 
     /**
      * @brief Writes one register to the console, as `"  NAME 0x..."`.
+     * @details Part of a line, so only for use after
+     *          @ref BeginEmergencyOutput, when nothing else can write.
      * @param name The register's name.
      * @param value Its value.
      */
     void WriteRegister(const char* name, UInt32 value) {
-      WriteSerial("  ");
-      WriteSerial(name);
-      WriteSerial(" ");
-      WriteHex(value);
+      Print("  %s 0x%08X", name, value);
     }
 
     /**
@@ -111,16 +121,16 @@ namespace Kernel::Arch::x86 {
      */
     template<typename Registers>
     void WriteGeneralRegisters(const Registers& state, UInt32 esp) {
-      WriteRegister("EAX", state.Eax);
-      WriteRegister("EBX", state.Ebx);
-      WriteRegister("ECX", state.Ecx);
-      WriteRegister("EDX", state.Edx);
-      WriteSerial("\n");
-      WriteRegister("ESI", state.Esi);
-      WriteRegister("EDI", state.Edi);
-      WriteRegister("EBP", state.Ebp);
+      WriteRegister("EAX", state.EAX);
+      WriteRegister("EBX", state.EBX);
+      WriteRegister("ECX", state.ECX);
+      WriteRegister("EDX", state.EDX);
+      PrintLine();
+      WriteRegister("ESI", state.ESI);
+      WriteRegister("EDI", state.EDI);
+      WriteRegister("EBP", state.EBP);
       WriteRegister("ESP", esp);
-      WriteSerial("\n");
+      PrintLine();
     }
 
     /**
@@ -129,13 +139,12 @@ namespace Kernel::Arch::x86 {
      * @param errorCode The error code.
      */
     void WriteExceptionHeader(UInt32 vector, UInt32 errorCode) {
-      WriteSerial("CPU exception ");
-      WriteDecimal(vector);
-      WriteSerial(": ");
-      WriteSerial(ExceptionNames[vector]);
-      WriteSerial(", error code ");
-      WriteHex(errorCode);
-      WriteSerial("\n");
+      PrintLine(
+        "CPU exception %u: %s, error code 0x%08X",
+        vector,
+        ExceptionNames[vector],
+        errorCode
+      );
     }
 
     /**
@@ -148,39 +157,41 @@ namespace Kernel::Arch::x86 {
         reinterpret_cast<UIntPtr>(&frame.EFlags + 1)
       );
 
+      BeginEmergencyOutput();
       WriteExceptionHeader(frame.Vector, frame.ErrorCode);
-      WriteRegister("EIP", frame.Eip);
-      WriteRegister("CS", frame.Cs);
+      WriteRegister("EIP", frame.EIP);
+      WriteRegister("CS", frame.CS);
       WriteRegister("EFLAGS", frame.EFlags);
-      WriteSerial("\n");
+      PrintLine();
       WriteGeneralRegisters(frame, esp);
 
       if (frame.Vector == PageFaultVector) {
         WriteRegister("CR2", faultAddress);
-        WriteSerial("\n");
+        PrintLine();
       }
     }
 
     /**
-     * @brief Handles `INT3`: silently during `CheckExceptions()`, otherwise
+     * @brief Handles `INT3`: silently during @ref CheckExceptions, otherwise
      *        with a note of where it happened.
+     * @details The kernel carries on afterwards, so the note is normal output.
+     *          A breakpoint inside @ref OutputBuffer would wait forever for the
+     *          lock held there.
      * @param frame The saved registers.
      * @return `true`: execution always resumes after a breakpoint.
      */
     bool HandleBreakpoint(const InterruptFrame& frame) {
-      if (KExpectingBreakpoint) {
-        KExpectingBreakpoint = false;
+      if (ExpectingBreakpoint) {
+        ExpectingBreakpoint = false;
       } else {
-        WriteSerial("Breakpoint; resuming at ");
-        WriteHex(frame.Eip);
-        WriteSerial("\n");
+        PrintLine("Breakpoint; resuming at 0x%08X", frame.EIP);
       }
 
       return true;
     }
 
     /**
-     * @brief Decodes a page fault and passes it to `HandlePageFault()`.
+     * @brief Decodes a page fault and passes it to @ref HandlePageFault.
      * @param frame The saved registers.
      * @param faultAddress `CR2` as it was on entry.
      * @return `true` if the fault was resolved.
@@ -191,7 +202,7 @@ namespace Kernel::Arch::x86 {
     ) {
       PageFault fault {
         .Address = VirtualAddress(faultAddress),
-        .InstructionAddress = VirtualAddress(frame.Eip),
+        .InstructionAddress = VirtualAddress(frame.EIP),
         .Write = (frame.ErrorCode & PageFaultWrite) != 0,
         .InstructionFetch = (frame.ErrorCode & PageFaultInstructionFetch) != 0,
         .ProtectionViolation = (frame.ErrorCode & PageFaultPresent) != 0,
@@ -205,15 +216,16 @@ namespace Kernel::Arch::x86 {
   void HandleException(InterruptFrame& frame) {
     UInt32 faultAddress = ReadFaultAddress();
 
-    if (KExceptionDepth != 0) {
+    if (ExceptionDepth != 0) {
+      BeginEmergencyOutput();
       WriteExceptionHeader(frame.Vector, frame.ErrorCode);
-      WriteRegister("EIP", frame.Eip);
-      WriteSerial("\n");
+      WriteRegister("EIP", frame.EIP);
+      PrintLine();
       Panic("a CPU exception while handling another");
     } else {
       bool handled = false;
 
-      ++KExceptionDepth;
+      ++ExceptionDepth;
 
       if (frame.Vector == BreakpointVector) {
         handled = HandleBreakpoint(frame);
@@ -225,7 +237,7 @@ namespace Kernel::Arch::x86 {
         ReportException(frame, faultAddress);
         Panic("unhandled CPU exception");
       } else {
-        --KExceptionDepth;
+        --ExceptionDepth;
       }
     }
   }
@@ -233,28 +245,29 @@ namespace Kernel::Arch::x86 {
   void HandleDoubleFault(UInt32 errorCode) {
     const TaskState& interrupted = GetTaskState();
 
+    BeginEmergencyOutput();
     WriteExceptionHeader(DoubleFaultVector, errorCode);
-    WriteSerial(
-      "  An exception could not be delivered; a kernel stack overflow?\n"
+    PrintLine(
+      "  An exception could not be delivered; a kernel stack overflow?"
     );
-    WriteRegister("EIP", interrupted.Eip);
-    WriteRegister("CS", interrupted.Cs);
+    WriteRegister("EIP", interrupted.EIP);
+    WriteRegister("CS", interrupted.CS);
     WriteRegister("EFLAGS", interrupted.EFlags);
-    WriteSerial("\n");
-    WriteGeneralRegisters(interrupted, interrupted.Esp);
+    PrintLine();
+    WriteGeneralRegisters(interrupted, interrupted.ESP);
     WriteRegister("CR2", ReadFaultAddress());
-    WriteSerial("\n");
+    PrintLine();
     Panic("double fault");
   }
 
   void CheckExceptions() {
     UInt32 value = CheckValue;
 
-    KExpectingBreakpoint = true;
+    ExpectingBreakpoint = true;
 
     asm volatile("int3" : "+a"(value) : : "memory");
 
-    if (KExpectingBreakpoint || value != CheckValue) {
+    if (ExpectingBreakpoint || value != CheckValue) {
       Panic("CheckExceptions: INT3 did not return through its handler");
     }
   }

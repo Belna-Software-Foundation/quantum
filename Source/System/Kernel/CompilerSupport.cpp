@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/CompilerSupport.cpp
- * @brief Freestanding `memcpy`, `memmove`, `memset` and `memcmp`.
+ * @brief Implements freestanding @ref memcpy, @ref memmove, @ref memset and
+ *        @ref memcmp.
  * @details The compiler may emit calls to these even in freestanding code, so
  *          the kernel must provide them.
  * @author Brandon Belna (bbelna@aol.com)
@@ -59,7 +60,7 @@ extern "C" {
   /**
    * @brief Fills a buffer with one byte value.
    * @param destination The buffer to fill.
-   * @param value The value to store, converted to `UInt8`.
+   * @param value The value to store, converted to @ref UInt8.
    * @param count The number of bytes to fill.
    * @return `destination`.
    */

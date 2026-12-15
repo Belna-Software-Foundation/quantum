@@ -17,7 +17,15 @@ guide, and every rule in it applies. The rules people miss most often:
 - Designated initializers (`{.Name = ..., .ObjectSize = ...}`) put one member
   per line, with the braces on their own lines, even when they would fit on
   one line.
-- Namespace-scope variables are `K` + PascalCase (`KPageAllocator`).
+- Namespace-scope variables are PascalCase with no prefix letter
+  (`KernelPageAllocator`, `MaskedLines`).
+- File `@brief`s start with `Declares` (`.hpp`), `Implements` (`.cpp`, or a
+  `.hpp` that holds the code) or `Defines` (only types, constants or macros).
+- Global objects are used directly (`KernelHeap.Allocate()`), with no getter or
+  forwarding function around them.
+- Doc comments name our own code with `@ref`, explain things without assuming
+  knowledge of other systems, and put text longer than three lines on the line
+  after its tag.
 - PascalCase data members, `Get` getters, a space before brace initializers
   (`Foo {1}`), Doxygen file headers.
 
@@ -33,7 +41,7 @@ Scripts/Test.sh host-64 -- Slab  # one configuration, tests whose names match
 ```
 
 Kernel builds go to `Build/<Preset>`, and host tests to
-`Build/Tests/<Configuration>`. Before calling a change done, build both i586
+`Build/Testing/<Configuration>`. Before calling a change done, build both i586
 presets and run `Scripts/Test.sh`, which covers all three configurations. A
 class template that nothing instantiates is not fully checked by the compiler,
 so give new templates a host test.
@@ -46,12 +54,18 @@ so give new templates a host test.
     code, the entry point (`Entry.asm`) and the linker script (`Kernel.ld`).
   - `Memory/`, `Sync/`, `Interrupts/`, `Time/`: portable subsystems, all in
     namespace `Kernel`.
-    `Memory/MemoryManager` brings up the page allocator, page cache, heap and
-    `KernelVirtualMemory`, and owns the global instances.
+    `Memory/Memory` brings up the page allocator, page cache, heap and
+    `VirtualMemory` (`InitializeMemory()`). The global instances are
+    `KernelPageAllocator`, `KernelPageCache` and `KernelVirtualMemory`, and
+    `KernelHeap` in `Memory/Heap`.
+  - `Console`: `Print()`, `PrintLine()` and `Put()`, which write to every
+    `IOutputSink` added with `AddOutputSink()`. `Arch::KernelSerial` (COM1) is
+    the only sink so far.
   - `Boot/`: readers for what the bootloader passes (`Multiboot2Information`).
-  - `Tests/`: a separate CMake project of host tests. `Framework/` is the test
+  - `Testing/`: a separate CMake project of host tests. `Framework/` is the test
     framework, `Host/` holds the tests, and `Host/Fakes/` has host
-    implementations of the `Arch` functions.
+    implementations of the `Arch` functions. Shared test code is in
+    namespace `Kernel::Testing`.
   - `CMake/`: the kernel's own CMake helpers. The memory source list shared with
     the tests is `CMake/KernelMemorySources.cmake`.
 - `Source/System/Boot/`: builds the GRUB ISO. `Source/Tools/`: host tools.
@@ -63,7 +77,7 @@ so give new templates a host test.
 - Portable code calls architecture code only as `Arch::...`. `Kernel/Arch.hpp`
   is the only place that picks the architecture (`QUANTUM_ARCH_X86` →
   `namespace Kernel::Arch { using namespace x86; }`). Its umbrella header
-  exposes only `Cpu`, `CurrentCpu`, `InterruptController`, `KernelMappings`,
+  exposes only `CPU`, `CurrentCPU`, `Interrupts`, `MappingArea`,
   `PhysicalMemory`, `Serial` and `Timer`. Port I/O, paging control
   (`Paging.hpp`), `Layout`, the i586 page table entries, the descriptor
   tables, the interrupt entry code and `HardwareInterrupts.hpp` stay
@@ -74,25 +88,25 @@ so give new templates a host test.
 - Physical memory zones are `Dma`, `Normal` and `HighMem`.
 - i586 kernel address space (top 1 GiB): the direct map of physical memory
   below 768 MiB at `0xC000_0000`, mapped with 4 MiB pages by
-  `PhysicalMemory::InitializeDirectMap()`, then the `KernelMappings` area
+  `PhysicalMemory::InitializeDirectMap()`, then the `MappingArea`
   (`0xF000_0000`–`0xFFC0_0000`) for single 4 KiB pages. Its page tables are
   allocated once at boot, so the kernel's page directory entries never change
   after boot. The top 4 MiB is unused.
-- `KernelVirtualMemory` owns the mapping area: it hands out ranges (each with
+- `VirtualMemory` owns the mapping area: it hands out ranges (each with
   an unmapped guard page after it) for `Allocate()` (virtually contiguous,
   backed page by page, HighMem first), `MapDevice()` (uncached) and
   `MapPage()` (HighMem pages; direct-mapped pages need no mapping). Code
-  should go through it rather than call `Arch::KernelMappings` directly.
-- CPU exceptions: `Arch::InitializeCpu()` loads the kernel's own GDT, a task
+  should go through it rather than call `Arch::MappingArea` directly.
+- CPU exceptions: `Arch::InitializeCPU()` loads the kernel's own GDT, a task
   state and an IDT for vectors 0–31 (`Arch/x86/i586/DescriptorTables`,
   `Exceptions`). A double fault switches to a separate task with its own
   stack, so a broken kernel stack is still reported. Page faults go to the
   portable `HandlePageFault()` (`Memory/PageFault`), which nothing can
   resolve yet; it explains the address (null page, guard page, unused area)
-  using `KernelVirtualMemory::DescribeAddress()`, which takes no lock. Every
+  using `VirtualMemory::DescribeAddress()`, which takes no lock. Every
   other exception except `INT3` reports the registers and panics.
 - Hardware interrupts: the 8259 PICs are remapped to vectors 32–47 with every
-  line masked (`Arch/x86/InterruptController`); `Interrupts.asm` has entries
+  line masked (`Arch/x86/Interrupts`); `i586/Interrupts.asm` has entries
   for all 48 vectors and `HandleInterrupt` routes them. A line's interrupt
   goes to the portable `HandleInterruptLine()` and the `InterruptDispatcher`
   table (`Interrupts/`); `SetInterruptHandler()` sets a handler and unmasks
@@ -101,14 +115,23 @@ so give new templates a host test.
   `Clock::TickFrequency` (1000 Hz) into the system clock (`Time/`), which
   backs `Sleep()`. Only the timer line is unmasked.
 - Host tests run the memory code over fakes: fake physical memory is a
-  `memfd` mapped as the arena, and the fake `KernelMappings` maps its pages
+  `memfd` mapped as the arena, and the fake `MappingArea` maps its pages
   into a reserved area, so writes through a mapping really reach the frame.
-- Boot order in `Main`: serial, direct map, `InitializeCpu` (debug builds
+- Kernel output goes through the console, never straight to
+  `Arch::KernelSerial`. `Print()` stores its text in an `OutputBuffer` under a
+  spinlock, then one caller at a time sends what is stored to the sinks with
+  interrupts as they were. Each call's text stays together, so write a whole
+  line with one call. Interrupt handlers can print. Code that stops the kernel
+  calls `BeginEmergencyOutput()` first (`Panic()` does), which skips the lock
+  and writes directly. `\n` becomes `\r\n` in the serial sink. The compiler
+  checks formats: `%zu` for `Size`, `%ju` for `UInt64`, `%p` for addresses
+  (`address.ToPointer<void>()`).
+- Boot order in `Main`: console, direct map, `InitializeCPU` (debug builds
   check that `INT3` comes back through its handler), `InitializeInterrupts`
   (PICs, all masked), Multiboot2 memory map (with the kernel image and boot
-  information reserved), `InitializeMemoryManager` (page allocator, page
-  cache, heap, `KernelMappings`, `KernelVirtualMemory`), then debug-only
-  self-checks of `KernelMappings` and `KernelVirtualMemory`, then the system
+  information reserved), `InitializeMemory` (page allocator, page
+  cache, heap, `MappingArea`, `VirtualMemory`), then debug-only
+  self-checks of `MappingArea` and `VirtualMemory`, then the system
   clock and `Arch::EnableInterrupts()` (debug builds check that ticks arrive
   and `Sleep()` waits long enough), then the memory and clock report.
 - No global constructors run; global kernel objects must be
@@ -122,5 +145,5 @@ so give new templates a host test.
 - Keep refactors behavior-neutral. If you find a bug while refactoring, report
   it rather than fixing it inside the refactor.
 - The editor uses clangd (see `.clangd`). Kernel sources use
-  `Build/i586-Debug`, and `Tests/` uses `Build/Tests/host-64`. That database
+  `Build/i586-Debug`, and `Testing/` uses `Build/Testing/host-64`. That database
   exists only after `Scripts/Test.sh` has run once.

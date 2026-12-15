@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Arch/x86/i586/DescriptorTables.cpp
- * @brief The i586 processor's descriptor tables: the GDT, the task states
- *        and the IDT.
+ * @brief Implements the i586 processor's descriptor tables: the GDT, the task
+ *        states and the IDT.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -25,110 +25,178 @@ extern "C" {
 
 namespace Kernel::Arch::x86 {
   namespace {
-    /** @brief The operand of `LGDT` and `LIDT`. */
+    /**
+     * @brief The operand of `LGDT` and `LIDT`.
+     */
     struct Q_PACKED DescriptorTablePointer {
-        /** @brief The size of the table in bytes, less one. */
+        /**
+         * @brief The size of the table in bytes, less one.
+         */
         UInt16 Limit;
 
-        /** @brief The table's linear address. */
+        /**
+         * @brief The table's linear address.
+         */
         UInt32 Base;
     };
 
-    /** @brief An entry of the GDT. */
+    /**
+     * @brief An entry of the GDT.
+     */
     struct SegmentDescriptor {
-        /** @brief Bits 0 to 15 of the limit. */
+        /**
+         * @brief Bits 0 to 15 of the limit.
+         */
         UInt16 LimitLow;
 
-        /** @brief Bits 0 to 15 of the base. */
+        /**
+         * @brief Bits 0 to 15 of the base.
+         */
         UInt16 BaseLow;
 
-        /** @brief Bits 16 to 23 of the base. */
+        /**
+         * @brief Bits 16 to 23 of the base.
+         */
         UInt8 BaseMiddle;
 
-        /** @brief The type, privilege level and present bit. */
+        /**
+         * @brief The type, privilege level and present bit.
+         */
         UInt8 Access;
 
-        /** @brief Bits 16 to 19 of the limit, then the flags nibble. */
+        /**
+         * @brief Bits 16 to 19 of the limit, then the flags nibble.
+         */
         UInt8 LimitHighAndFlags;
 
-        /** @brief Bits 24 to 31 of the base. */
+        /**
+         * @brief Bits 24 to 31 of the base.
+         */
         UInt8 BaseHigh;
     };
 
-    /** @brief An entry of the IDT. */
+    /**
+     * @brief An entry of the IDT.
+     */
     struct GateDescriptor {
-        /** @brief Bits 0 to 15 of the handler's address. */
+        /**
+         * @brief Bits 0 to 15 of the handler's address.
+         */
         UInt16 OffsetLow;
 
-        /** @brief The handler's code segment, or a task gate's task state. */
+        /**
+         * @brief The handler's code segment, or a task gate's task state.
+         */
         UInt16 Selector;
 
-        /** @brief Always 0. */
+        /**
+         * @brief Always 0.
+         */
         UInt8 Reserved;
 
-        /** @brief The gate type, privilege level and present bit. */
+        /**
+         * @brief The gate type, privilege level and present bit.
+         */
         UInt8 Access;
 
-        /** @brief Bits 16 to 31 of the handler's address. */
+        /**
+         * @brief Bits 16 to 31 of the handler's address.
+         */
         UInt16 OffsetHigh;
     };
 
     static_assert(sizeof(SegmentDescriptor) == 8);
     static_assert(sizeof(GateDescriptor) == 8);
 
-    /** @brief Access bit: the descriptor is valid. */
+    /**
+     * @brief Access bit: the descriptor is valid.
+     */
     constexpr UInt8 DescriptorPresent = 1 << 7;
 
-    /** @brief Access bit: a code or data segment, not a system one. */
+    /**
+     * @brief Access bit: a code or data segment, not a system one.
+     */
     constexpr UInt8 SegmentCodeOrData = 1 << 4;
 
-    /** @brief Access bit: a code segment. */
+    /**
+     * @brief Access bit: a code segment.
+     */
     constexpr UInt8 SegmentExecutable = 1 << 3;
 
-    /** @brief Access bit: code is readable, data is writable. */
+    /**
+     * @brief Access bit: code is readable, data is writable.
+     */
     constexpr UInt8 SegmentReadWrite = 1 << 1;
 
-    /** @brief System type: a 32-bit task state that is not busy. */
+    /**
+     * @brief System type: a 32-bit task state that is not busy.
+     */
     constexpr UInt8 AvailableTaskState = 0x9;
 
-    /** @brief System type: a 32-bit interrupt gate. */
+    /**
+     * @brief System type: a 32-bit interrupt gate.
+     */
     constexpr UInt8 InterruptGate = 0xE;
 
-    /** @brief System type: a task gate. */
+    /**
+     * @brief System type: a task gate.
+     */
     constexpr UInt8 TaskGate = 0x5;
 
-    /** @brief Flag: the limit counts 4 KiB pages. */
+    /**
+     * @brief Flag: the limit counts 4 KiB pages.
+     */
     constexpr UInt8 FlagPageGranular = 1 << 3;
 
-    /** @brief Flag: 32-bit code and stack. */
+    /**
+     * @brief Flag: 32-bit code and stack.
+     */
     constexpr UInt8 FlagDefault32 = 1 << 2;
 
-    /** @brief The flags `EFLAGS` must have: bit 1 is always set. */
+    /**
+     * @brief The flags `EFLAGS` must have: bit 1 is always set.
+     */
     constexpr UInt32 FlagsReserved = 1 << 1;
 
-    /** @brief The number of GDT entries: null, code, data, two tasks. */
+    /**
+     * @brief The number of GDT entries: null, code, data, two tasks.
+     */
     constexpr Size SegmentDescriptorCount = 5;
 
-    /** @brief The number of interrupt vectors. */
+    /**
+     * @brief The number of interrupt vectors.
+     */
     constexpr Size GateDescriptorCount = 256;
 
-    /** @brief The size of the double fault task's stack. */
+    /**
+     * @brief The size of the double fault task's stack.
+     */
     constexpr Size DoubleFaultStackSize = 8 * 1024;
 
-    /** @brief The GDT; filled by `InitializeDescriptorTables()`. */
-    SegmentDescriptor KSegmentDescriptors[SegmentDescriptorCount];
+    /**
+     * @brief The GDT; filled by @ref InitializeDescriptorTables.
+     */
+    SegmentDescriptor SegmentDescriptors[SegmentDescriptorCount];
 
-    /** @brief The IDT; filled by `InitializeDescriptorTables()`. */
-    GateDescriptor KGateDescriptors[GateDescriptorCount];
+    /**
+     * @brief The IDT; filled by @ref InitializeDescriptorTables.
+     */
+    GateDescriptor GateDescriptors[GateDescriptorCount];
 
-    /** @brief The task state `TR` holds while the kernel runs. */
-    TaskState KTaskState;
+    /**
+     * @brief The task state `TR` holds while the kernel runs.
+     */
+    TaskState KernelTaskState;
 
-    /** @brief The task state a double fault switches to. */
-    TaskState KDoubleFaultTaskState;
+    /**
+     * @brief The task state a double fault switches to.
+     */
+    TaskState DoubleFaultTaskState;
 
-    /** @brief The double fault task's stack. */
-    alignas(16) UInt8 KDoubleFaultStack[DoubleFaultStackSize];
+    /**
+     * @brief The double fault task's stack.
+     */
+    alignas(16) UInt8 DoubleFaultStack[DoubleFaultStackSize];
 
     /**
      * @brief Builds a GDT entry.
@@ -187,41 +255,45 @@ namespace Kernel::Arch::x86 {
       };
     }
 
-    /** @brief Fills in the double fault task, ready to run. */
+    /**
+     * @brief Fills in the double fault task, ready to run.
+     */
     void InitializeDoubleFaultTask() {
       UInt32 stackTop = static_cast<UInt32>(
-        reinterpret_cast<UIntPtr>(KDoubleFaultStack + DoubleFaultStackSize)
+        reinterpret_cast<UIntPtr>(DoubleFaultStack + DoubleFaultStackSize)
       );
 
-      KDoubleFaultTaskState.Esp0 = stackTop;
-      KDoubleFaultTaskState.Ss0 = KernelDataSelector;
-      KDoubleFaultTaskState.Cr3 = static_cast<UInt32>(
+      DoubleFaultTaskState.ESP0 = stackTop;
+      DoubleFaultTaskState.SS0 = KernelDataSelector;
+      DoubleFaultTaskState.CR3 = static_cast<UInt32>(
         GetKernelPageDirectoryAddress().GetValue()
       );
-      KDoubleFaultTaskState.Eip = static_cast<UInt32>(
+      DoubleFaultTaskState.EIP = static_cast<UInt32>(
         reinterpret_cast<UIntPtr>(&DoubleFaultEntry)
       );
-      KDoubleFaultTaskState.EFlags = FlagsReserved;
-      KDoubleFaultTaskState.Esp = stackTop;
-      KDoubleFaultTaskState.Es = KernelDataSelector;
-      KDoubleFaultTaskState.Cs = KernelCodeSelector;
-      KDoubleFaultTaskState.Ss = KernelDataSelector;
-      KDoubleFaultTaskState.Ds = KernelDataSelector;
-      KDoubleFaultTaskState.Fs = KernelDataSelector;
-      KDoubleFaultTaskState.Gs = KernelDataSelector;
-      KDoubleFaultTaskState.InputOutputMapBase = sizeof(TaskState);
+      DoubleFaultTaskState.EFlags = FlagsReserved;
+      DoubleFaultTaskState.ESP = stackTop;
+      DoubleFaultTaskState.ES = KernelDataSelector;
+      DoubleFaultTaskState.CS = KernelCodeSelector;
+      DoubleFaultTaskState.SS = KernelDataSelector;
+      DoubleFaultTaskState.DS = KernelDataSelector;
+      DoubleFaultTaskState.FS = KernelDataSelector;
+      DoubleFaultTaskState.GS = KernelDataSelector;
+      DoubleFaultTaskState.InputOutputMapBase = sizeof(TaskState);
     }
 
-    /** @brief Fills in and loads the GDT, then reloads the segments. */
+    /**
+     * @brief Fills in and loads the GDT, then reloads the segments.
+     */
     void LoadGlobalDescriptorTable() {
       DescriptorTablePointer pointer {
-        .Limit = sizeof(KSegmentDescriptors) - 1,
+        .Limit = sizeof(SegmentDescriptors) - 1,
         .Base = static_cast<UInt32>(
-          reinterpret_cast<UIntPtr>(KSegmentDescriptors)
+          reinterpret_cast<UIntPtr>(SegmentDescriptors)
         )
       };
 
-      KSegmentDescriptors[KernelCodeSelector / 8] = MakeSegment(
+      SegmentDescriptors[KernelCodeSelector / 8] = MakeSegment(
         0,
         0xF'FFFF,
         DescriptorPresent |
@@ -230,37 +302,39 @@ namespace Kernel::Arch::x86 {
           SegmentReadWrite,
         FlagPageGranular | FlagDefault32
       );
-      KSegmentDescriptors[KernelDataSelector / 8] = MakeSegment(
+      SegmentDescriptors[KernelDataSelector / 8] = MakeSegment(
         0,
         0xF'FFFF,
         DescriptorPresent | SegmentCodeOrData | SegmentReadWrite,
         FlagPageGranular | FlagDefault32
       );
-      KSegmentDescriptors[TaskStateSelector / 8] =
-        MakeTaskStateSegment(KTaskState);
-      KSegmentDescriptors[DoubleFaultTaskSelector / 8] =
-        MakeTaskStateSegment(KDoubleFaultTaskState);
+      SegmentDescriptors[TaskStateSelector / 8] =
+        MakeTaskStateSegment(KernelTaskState);
+      SegmentDescriptors[DoubleFaultTaskSelector / 8] =
+        MakeTaskStateSegment(DoubleFaultTaskState);
 
       asm volatile("lgdt [%0]" : : "r"(&pointer) : "memory");
 
       LoadSegmentRegisters(KernelCodeSelector, KernelDataSelector);
     }
 
-    /** @brief Fills in and loads the IDT. */
+    /**
+     * @brief Fills in and loads the IDT.
+     */
     void LoadInterruptDescriptorTable() {
       DescriptorTablePointer pointer {
-        .Limit = sizeof(KGateDescriptors) - 1,
+        .Limit = sizeof(GateDescriptors) - 1,
         .Base = static_cast<UInt32>(
-          reinterpret_cast<UIntPtr>(KGateDescriptors)
+          reinterpret_cast<UIntPtr>(GateDescriptors)
         )
       };
 
       for (UInt32 vector = 0; vector < InterruptEntryCount; ++vector) {
         if (vector == DoubleFaultVector) {
-          KGateDescriptors[vector] =
+          GateDescriptors[vector] =
             MakeGate(DoubleFaultTaskSelector, 0, TaskGate);
         } else {
-          KGateDescriptors[vector] = MakeGate(
+          GateDescriptors[vector] = MakeGate(
             KernelCodeSelector,
             InterruptEntries[vector],
             InterruptGate
@@ -273,7 +347,7 @@ namespace Kernel::Arch::x86 {
   }
 
   void InitializeDescriptorTables() {
-    KTaskState.InputOutputMapBase = sizeof(TaskState);
+    KernelTaskState.InputOutputMapBase = sizeof(TaskState);
 
     InitializeDoubleFaultTask();
     LoadGlobalDescriptorTable();
@@ -284,6 +358,6 @@ namespace Kernel::Arch::x86 {
   }
 
   const TaskState& GetTaskState() {
-    return KTaskState;
+    return KernelTaskState;
   }
 }

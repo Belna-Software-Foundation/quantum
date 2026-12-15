@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Memory/SlabCache.hpp
- * @brief Bonwick-style slab allocator for equally sized objects, with per-CPU
- *        magazines and a depot.
+ * @brief Declares the slab cache, which allocates objects of one size and keeps
+ *        freed ones ready for reuse.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -10,21 +10,31 @@
 #pragma once
 
 #include <Memory/PageCache.hpp>
-#include <PerCpu.hpp>
+#include <PerCPU.hpp>
 #include <Sync/Spinlock.hpp>
 #include <Types.hpp>
 
 namespace Kernel {
   /**
-   * @brief A cache of equally sized objects: Bonwick's slab allocator.
-   * @details Objects are carved from slabs of contiguous pages. A constructor,
-   *          if given, runs once per object when its slab is created, so
-   *          objects must be freed in their constructed state.
+   * @brief Allocates objects of one size, keeping freed ones ready for reuse.
+   * @details
+   *   The page allocator hands out whole pages, far too much for a small
+   *   object. A slab cache takes a block of contiguous pages, called a slab,
+   *   and divides it into objects of equal size. Freed objects stay in the
+   *   cache, so the next allocation can reuse one. A slab with no object in use
+   *   goes back to the page allocator, except one kept in reserve;
+   *   @ref Reclaim frees that one too.
    *
-   *          In front of the slabs each CPU keeps two magazines (small stacks
-   *          of free objects), and a depot trades full and empty magazines
-   *          between CPUs, so most operations touch only the calling CPU's
-   *          data.
+   *   A constructor, if given, runs once per object when its slab is created,
+   *   not on every allocation. Objects must therefore be freed in their
+   *   constructed state, ready for the next user.
+   *
+   *   The slabs share one lock, so CPUs using them at once wait for each other.
+   *   To avoid that, a cache given @ref Options::Magazines lets each CPU keep
+   *   two magazines: small stacks of free objects that it allocates from and
+   *   frees to. A shared store, the depot, swaps full and empty magazines with
+   *   the CPUs when theirs run out or fill up. Most operations therefore touch
+   *   only the calling CPU's data.
    */
   class SlabCache {
     private:
@@ -32,13 +42,19 @@ namespace Kernel {
        * @brief A small stack of free objects, held by a CPU or the depot.
        */
       struct Magazine {
-          /** @brief The next magazine on a depot list. */
+          /**
+           * @brief The next magazine on a depot list.
+           */
           Magazine* Next;
 
-          /** @brief The number of objects in `Objects`. */
+          /**
+           * @brief The number of objects in @ref Objects.
+           */
           Size Count;
 
-          /** @brief The free objects; the first `Count` entries are valid. */
+          /**
+           * @brief The free objects; the first @ref Count entries are valid.
+           */
           void* Objects[15];
       };
 
@@ -49,26 +65,34 @@ namespace Kernel {
        */
       using ConstructorFunction = void (*)(void* object);
 
-      /** @brief Objects one magazine holds. */
+      /**
+       * @brief Objects one magazine holds.
+       */
       static constexpr Size MagazineCapacity =
         sizeof(Magazine::Objects) / sizeof(void*);
 
-      /** @brief The object size of the cache that magazines come from. */
+      /**
+       * @brief The object size of the cache that magazines come from.
+       */
       static constexpr Size MagazineSize = sizeof(Magazine);
 
       /**
-       * @brief The parameters of a cache, passed to `Initialize`.
+       * @brief The parameters of a cache, passed to @ref Initialize.
        */
       struct Options {
-          /** @brief The cache's name, for diagnostics. */
+          /**
+           * @brief The cache's name, for diagnostics.
+           */
           const char* Name;
 
-          /** @brief The size of one object in bytes; must not be zero. */
+          /**
+           * @brief The size of one object in bytes; must not be zero.
+           */
           Size ObjectSize;
 
           /**
            * @brief The alignment of every object: a power of two no larger
-           *        than `PageSize`.
+           *        than @ref PageSize.
            */
           Size Alignment = 8;
 
@@ -80,7 +104,7 @@ namespace Kernel {
 
           /**
            * @brief The cache to allocate magazines from (objects of
-           *        `MagazineSize`).
+           *        @ref MagazineSize).
            * @details Without one, every operation goes straight to the slabs.
            */
           SlabCache* Magazines = nullptr;
@@ -91,26 +115,34 @@ namespace Kernel {
        * @details Kept in debug builds only.
        */
       struct Statistics {
-          /** @brief Objects handed out by `Allocate`. */
+          /**
+           * @brief Objects handed out by @ref Allocate.
+           */
           Size Allocations = 0;
 
-          /** @brief Objects returned through `Free`. */
+          /**
+           * @brief Objects returned through @ref Free.
+           */
           Size Frees = 0;
 
-          /** @brief Slabs taken from the page allocator. */
+          /**
+           * @brief Slabs taken from the page allocator.
+           */
           Size SlabsCreated = 0;
 
-          /** @brief Slabs given back to the page allocator. */
+          /**
+           * @brief Slabs given back to the page allocator.
+           */
           Size SlabsDestroyed = 0;
       };
 
       /**
        * @brief Sets up the cache and chooses its slab size.
-       * @details Picks the smallest slab (up to 8 pages) that holds enough
-       *          objects without wasting too much space, failing that the
-       *          largest. Panics if the object size is zero, the alignment is
-       *          not a power of two or exceeds `PageSize`, or an object does
-       *          not fit in a slab.
+       * @details
+       *   Picks the smallest slab (up to 8 pages) that holds enough objects
+       *   without wasting too much space, failing that the largest. Panics if
+       *   the object size is zero, the alignment is not a power of two or
+       *   exceeds @ref PageSize, or an object does not fit in a slab.
        * @param options The cache's parameters.
        * @param pageCache The page cache slabs are allocated from.
        */
@@ -127,12 +159,13 @@ namespace Kernel {
 
       /**
        * @brief Frees an object allocated from this cache.
-       * @details The object goes into the calling CPU's magazines when
-       *          possible, otherwise back to its slab. Panics if `object` is
-       *          `nullptr`; in debug builds, also if it is not an allocated
-       *          object of this cache.
-       * @param object The object to free, in its constructed state if the
-       *               cache has a constructor.
+       * @details
+       *   The object goes into the calling CPU's magazines when possible,
+       *   otherwise back to its slab. Panics if `object` is `nullptr`; in debug
+       *   builds, also if it is not an allocated object of this cache.
+       * @param object
+       *   The object to free, in its constructed state if the cache has a
+       *   constructor.
        */
       void Free(void* object);
 
@@ -145,7 +178,7 @@ namespace Kernel {
 
       /**
        * @brief Gets the cache's name.
-       * @return The name given in `Options`.
+       * @return The name given in @ref Options.
        */
       [[nodiscard]] const char* GetName() const {
         return Name;
@@ -153,7 +186,7 @@ namespace Kernel {
 
       /**
        * @brief Gets the size of one object.
-       * @return The object size in bytes given in `Options`.
+       * @return The object size in bytes given in @ref Options.
        */
       [[nodiscard]] Size GetObjectSize() const {
         return ObjectSize;
@@ -208,16 +241,24 @@ namespace Kernel {
        *          follows it.
        */
       struct Slab {
-          /** @brief The next slab on the same list. */
+          /**
+           * @brief The next slab on the same list.
+           */
           Slab* Next;
 
-          /** @brief The previous slab on the same list. */
+          /**
+           * @brief The previous slab on the same list.
+           */
           Slab* Previous;
 
-          /** @brief The first free object, linked through free links. */
+          /**
+           * @brief The first free object, linked through free links.
+           */
           void* FreeList;
 
-          /** @brief Objects of this slab not on its free list. */
+          /**
+           * @brief Objects of this slab not on its free list.
+           */
           Size InUse;
       };
 
@@ -225,10 +266,14 @@ namespace Kernel {
        * @brief A doubly linked list of slabs in one state.
        */
       struct SlabList {
-          /** @brief The first slab, or `nullptr` if the list is empty. */
+          /**
+           * @brief The first slab, or `nullptr` if the list is empty.
+           */
           Slab* Head = nullptr;
 
-          /** @brief The number of slabs on the list. */
+          /**
+           * @brief The number of slabs on the list.
+           */
           Size Count = 0;
       };
 
@@ -237,39 +282,57 @@ namespace Kernel {
        *        use.
        */
       enum SlabState : UInt32 {
-        /** @brief No object is in use. */
+        /**
+         * @brief No object is in use.
+         */
         Empty,
 
-        /** @brief Some, but not all, objects are in use. */
+        /**
+         * @brief Some, but not all, objects are in use.
+         */
         Partial,
 
-        /** @brief Every object is in use. */
+        /**
+         * @brief Every object is in use.
+         */
         Full,
       };
 
       /**
        * @brief One CPU's magazines.
-       * @details Objects are taken from and freed to `Loaded`; `Previous` is
-       *          swapped in when `Loaded` runs empty or full.
+       * @details Objects are taken from and freed to @ref Loaded; @ref Previous
+       *          is swapped in when @ref Loaded runs empty or full.
        */
-      struct CpuMagazines {
-          /** @brief Guards `Loaded` and `Previous`. */
+      struct CPUMagazines {
+          /**
+           * @brief Guards @ref Loaded and @ref Previous.
+           */
           mutable Spinlock Lock;
 
-          /** @brief The magazine objects are taken from and freed to. */
+          /**
+           * @brief The magazine objects are taken from and freed to.
+           */
           Magazine* Loaded = nullptr;
 
-          /** @brief The magazine swapped in when `Loaded` is empty or full. */
+          /**
+           * @brief The magazine swapped in when @ref Loaded is empty or full.
+           */
           Magazine* Previous = nullptr;
       };
 
-      /** @brief The cache's name, for diagnostics. */
+      /**
+       * @brief The cache's name, for diagnostics.
+       */
       const char* Name = nullptr;
 
-      /** @brief The size of one object in bytes, as requested. */
+      /**
+       * @brief The size of one object in bytes, as requested.
+       */
       Size ObjectSize = 0;
 
-      /** @brief The distance between consecutive objects in a slab. */
+      /**
+       * @brief The distance between consecutive objects in a slab.
+       */
       Size Stride = 0;
 
       /**
@@ -278,43 +341,69 @@ namespace Kernel {
        */
       Size FreeLinkOffset = 0;
 
-      /** @brief Run once per object when its slab is created, or `nullptr`. */
+      /**
+       * @brief Run once per object when its slab is created, or `nullptr`.
+       */
       ConstructorFunction Constructor = nullptr;
 
-      /** @brief The page cache slabs are allocated from. */
+      /**
+       * @brief The page cache slabs are allocated from.
+       */
       PageCache* Pages = nullptr;
 
-      /** @brief The cache magazines come from; `nullptr` disables magazines. */
+      /**
+       * @brief The cache magazines come from; `nullptr` disables magazines.
+       */
       SlabCache* MagazineCache = nullptr;
 
-      /** @brief The order of a slab: it spans `2^SlabOrder` pages. */
+      /**
+       * @brief The order of a slab: it spans `2^SlabOrder` pages.
+       */
       UInt32 SlabOrder = 0;
 
-      /** @brief The number of objects one slab holds. */
+      /**
+       * @brief The number of objects one slab holds.
+       */
       Size ObjectsPerSlab = 0;
 
-      /** @brief The offset of the first object from the slab's start. */
+      /**
+       * @brief The offset of the first object from the slab's start.
+       */
       Size FirstObjectOffset = 0;
 
-      /** @brief Guards `SlabLists` and the slabs on them. */
+      /**
+       * @brief Guards @ref SlabLists and the slabs on them.
+       */
       mutable Spinlock SlabLock;
 
-      /** @brief The slabs, one list per `SlabState`. */
+      /**
+       * @brief The slabs, one list per @ref SlabState.
+       */
       SlabList SlabLists[3];
 
-      /** @brief Guards `FullMagazines` and `EmptyMagazines`. */
+      /**
+       * @brief Guards @ref FullMagazines and @ref EmptyMagazines.
+       */
       mutable Spinlock DepotLock;
 
-      /** @brief The depot's full magazines. */
+      /**
+       * @brief The depot's full magazines.
+       */
       Magazine* FullMagazines = nullptr;
 
-      /** @brief The depot's empty magazines. */
+      /**
+       * @brief The depot's empty magazines.
+       */
       Magazine* EmptyMagazines = nullptr;
 
-      /** @brief Each CPU's magazines, indexed by CPU index. */
-      CpuMagazines Cpus[MaximumCpuCount];
+      /**
+       * @brief Each CPU's magazines, indexed by CPU index.
+       */
+      CPUMagazines CPUs[MaximumCPUCount];
 
-      /** @brief The cache's counters; updated in debug builds only. */
+      /**
+       * @brief The cache's counters; updated in debug builds only.
+       */
       Statistics Counters;
 
       /**
@@ -347,7 +436,7 @@ namespace Kernel {
       /**
        * @brief Gets the free-list link stored in a free object.
        * @param object A free object.
-       * @return A reference to the link, at `FreeLinkOffset` in the object.
+       * @return A reference to the link, at @ref FreeLinkOffset in the object.
        */
       [[nodiscard]] void*& GetFreeLink(void* object) const;
 
@@ -389,7 +478,7 @@ namespace Kernel {
       /**
        * @brief Takes an object from a partial slab, else an empty one, else
        *        a new slab.
-       * @details The caller holds `SlabLock`.
+       * @details The caller holds @ref SlabLock.
        * @return The object, or `nullptr` if a new slab could not be allocated.
        */
       [[nodiscard]] void* AllocateFromSlabs();
@@ -397,7 +486,7 @@ namespace Kernel {
       /**
        * @brief Returns an object to its slab's free list.
        * @details Destroys a slab once more than the allowed number of empty
-       *          slabs are kept. The caller holds `SlabLock`.
+       *          slabs are kept. The caller holds @ref SlabLock.
        * @param object The object to free.
        */
       void FreeToSlabs(void* object);
@@ -405,14 +494,14 @@ namespace Kernel {
       /**
        * @brief Allocates a slab, constructs (or poisons) its objects and puts
        *        it on the empty list.
-       * @details The caller holds `SlabLock`.
+       * @details The caller holds @ref SlabLock.
        * @return The new slab, or `nullptr` when out of memory.
        */
       [[nodiscard]] Slab* CreateSlab();
 
       /**
        * @brief Removes a slab from its list and gives its pages back.
-       * @details The caller holds `SlabLock`.
+       * @details The caller holds @ref SlabLock.
        * @param slab The slab to destroy.
        */
       void DestroySlab(Slab& slab);
@@ -420,7 +509,7 @@ namespace Kernel {
       /**
        * @brief Gets a slab's state from how many of its objects are in use.
        * @param slab The slab.
-       * @return `Empty`, `Partial` or `Full`.
+       * @return @ref Empty, @ref Partial or @ref Full.
        */
       [[nodiscard]] SlabState GetState(const Slab& slab) const;
 
@@ -440,39 +529,42 @@ namespace Kernel {
 
       /**
        * @brief Gets the calling CPU's magazines.
-       * @note As with `PageCache`'s per-CPU pages, this is safe only while
+       * @note As with @ref PageCache's per-CPU pages, this is safe only while
        *       nothing can move the thread to another CPU between reading the
        *       index and taking the lock.
        * @return The current CPU's magazines.
        */
-      [[nodiscard]] CpuMagazines& GetCurrentCpuMagazines();
+      [[nodiscard]] CPUMagazines& GetCurrentCPUMagazines();
 
       /**
        * @brief Takes an object from a CPU's magazines.
-       * @details When `Loaded` is empty, swaps in `Previous` if it has
-       *          objects; otherwise trades with the depot for a full magazine,
-       *          pushing `Previous` onto the depot's empty list. The caller
-       *          holds the CPU's lock.
+       * @details
+       *   When @ref CPUMagazines::Loaded is empty, swaps in
+       *   @ref CPUMagazines::Previous if it has objects; otherwise trades with
+       *   the depot for a full magazine, pushing @ref CPUMagazines::Previous
+       *   onto the depot's empty list. The caller holds the CPU's lock.
        * @param cpu The CPU's magazines.
        * @return The object, or `nullptr` if no magazine has one.
        */
-      [[nodiscard]] void* TakeFromMagazines(CpuMagazines& cpu);
+      [[nodiscard]] void* TakeFromMagazines(CPUMagazines& cpu);
 
       /**
        * @brief Puts an object in a CPU's magazines.
-       * @details When `Loaded` is full, swaps in `Previous` if it has room;
-       *          otherwise gets an empty magazine from the depot or the
-       *          magazine cache and pushes `Previous` onto the depot's full
-       *          list. The caller holds the CPU's lock.
+       * @details
+       *   When @ref CPUMagazines::Loaded is full, swaps in
+       *   @ref CPUMagazines::Previous if it has room; otherwise gets an empty
+       *   magazine from the depot or the magazine cache and pushes
+       *   @ref CPUMagazines::Previous onto the depot's full list. The caller
+       *   holds the CPU's lock.
        * @param cpu The CPU's magazines.
        * @param object The object to store.
        * @return `false` if no empty magazine could be had.
        */
-      [[nodiscard]] bool PutInMagazines(CpuMagazines& cpu, void* object);
+      [[nodiscard]] bool PutInMagazines(CPUMagazines& cpu, void* object);
 
       /**
        * @brief Pops a magazine off a depot list.
-       * @details The caller holds `DepotLock`.
+       * @details The caller holds @ref DepotLock.
        * @param list The depot list.
        * @return The magazine, or `nullptr` if the list is empty.
        */
@@ -480,7 +572,7 @@ namespace Kernel {
 
       /**
        * @brief Pushes a magazine onto a depot list.
-       * @details The caller holds `DepotLock`.
+       * @details The caller holds @ref DepotLock.
        * @param list The depot list.
        * @param magazine The magazine.
        */
@@ -489,7 +581,7 @@ namespace Kernel {
       /**
        * @brief Frees a magazine's objects to their slabs and the magazine
        *        to the magazine cache.
-       * @details Takes `SlabLock` itself.
+       * @details Takes @ref SlabLock itself.
        * @param magazine The magazine, or `nullptr` to do nothing.
        */
       void ReturnMagazine(Magazine* magazine);

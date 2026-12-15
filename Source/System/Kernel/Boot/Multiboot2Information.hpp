@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Boot/Multiboot2Information.hpp
- * @brief Reads the boot information a Multiboot2 bootloader passes to the
- *        kernel.
+ * @brief Declares the reader for the boot information a Multiboot2 bootloader
+ *        passes to the kernel.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -43,15 +43,19 @@ namespace Kernel {
 
       /**
        * @brief Adds every region of the bootloader's memory map to `map`.
-       * @details Regions the bootloader calls available become `Usable`; all
-       *          others become `Reserved`. Panics if there is no memory map or
-       *          a tag is malformed.
+       * @details
+       *   Regions the bootloader calls available become
+       *   @ref BootMemoryMap::RegionType::Usable; all others become
+       *   @ref BootMemoryMap::RegionType::Reserved. Panics if there is no
+       *   memory map or a tag is malformed.
        * @param map The map to add the regions to.
        */
       void ReadMemoryMap(BootMemoryMap& map) const;
 
     private:
-      /** @brief The structure's first byte. */
+      /**
+       * @brief The structure's first byte.
+       */
       const UInt8* Start;
   };
 }

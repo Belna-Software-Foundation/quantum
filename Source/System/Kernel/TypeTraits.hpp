@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/TypeTraits.hpp
- * @brief Compile-time type queries and transformations, like `<type_traits>`.
+ * @brief Defines templates that answer questions about types, or turn one type
+ *        into another, at compile time.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -10,45 +11,57 @@
 
 namespace Kernel {
   /**
-   * @brief Equivalent of `std::remove_reference`: `Type` is `ObjectType`
-   *        without any reference.
+   * @brief Strips the reference from a type: @ref Type is `ObjectType` without
+   *        its `&` or `&&`.
+   * @details This is the case for a type that is not a reference, which stays
+   *          as it is; the specializations below handle references. Use
+   *          @ref RemoveReferenceType to get the result directly.
    * @tparam ObjectType The type to strip.
    */
   template<typename ObjectType>
   struct RemoveReference {
-      /** @brief `ObjectType`, which is not a reference. */
+      /**
+       * @brief `ObjectType`, which is not a reference.
+       */
       using Type = ObjectType;
   };
 
   /**
-   * @brief `RemoveReference` for lvalue references.
+   * @brief @ref RemoveReference for lvalue references (`ObjectType&`).
    * @tparam ObjectType The referenced type.
    */
   template<typename ObjectType>
   struct RemoveReference<ObjectType&> {
-      /** @brief The referenced type. */
+      /**
+       * @brief The referenced type.
+       */
       using Type = ObjectType;
   };
 
   /**
-   * @brief `RemoveReference` for rvalue references.
+   * @brief @ref RemoveReference for rvalue references (`ObjectType&&`).
    * @tparam ObjectType The referenced type.
    */
   template<typename ObjectType>
   struct RemoveReference<ObjectType&&> {
-      /** @brief The referenced type. */
+      /**
+       * @brief The referenced type.
+       */
       using Type = ObjectType;
   };
 
   /**
-   * @brief Equivalent of `std::remove_reference_t`.
+   * @brief A type without its reference: `int`, `int&` and `int&&` all give
+   *        `int`.
    * @tparam ObjectType The type to strip.
    */
   template<typename ObjectType>
   using RemoveReferenceType = typename RemoveReference<ObjectType>::Type;
 
   /**
-   * @brief Equivalent of `std::is_same_v`: `true` if both are the same type.
+   * @brief `true` if both are exactly the same type.
+   * @details `const` and references count: `int`, `const int` and `int&` are
+   *          three different types.
    * @tparam FirstType The first type.
    * @tparam SecondType The second type.
    */
@@ -56,7 +69,10 @@ namespace Kernel {
   inline constexpr bool IsSame = __is_same(FirstType, SecondType);
 
   /**
-   * @brief Equivalent of `std::is_trivially_destructible_v`.
+   * @brief `true` if destroying an object of the type runs no code.
+   * @details True of integers, pointers, and classes whose members are all like
+   *          that and that declare no destructor of their own. Such an object
+   *          can be dropped without calling its destructor.
    * @tparam ObjectType The type to test.
    */
   template<typename ObjectType>

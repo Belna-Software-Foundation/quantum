@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/Memory/VirtualRangeAllocator.cpp
- * @brief Hands out ranges of whole pages from a span of virtual addresses.
+ * @brief Implements the allocator that hands out ranges of whole pages from a
+ *        span of virtual addresses.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.

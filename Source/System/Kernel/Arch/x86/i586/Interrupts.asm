@@ -1,17 +1,19 @@
 /**
  * @file System/Kernel/Arch/x86/i586/Interrupts.asm
- * @brief The entry points of the interrupt vectors: the CPU exceptions and
- *        the interrupt controller's lines.
- * @details Each vector's entry adds its address to `InterruptEntries`.
- *          When it runs, it pushes a 0 in place of an error code if the
- *          processor pushes none, then its vector number, and jumps to
- *          `InterruptCommon`. That saves the registers as an
- *          `InterruptFrame`, calls `HandleInterrupt(frame)` on a 16-byte
- *          aligned stack, restores the registers and returns with `IRETD`.
- *          The double fault task starts at `DoubleFaultEntry` instead.
+ * @brief
+ *   The entry points of the interrupt vectors: the CPU exceptions and the
+ *   interrupt controller's lines.
+ * @details
+ *   Each vector's entry adds its address to `InterruptEntries`. When it runs,
+ *   it pushes a 0 in place of an error code if the processor pushes none, then
+ *   its vector number, and jumps to `InterruptCommon`. That saves the registers
+ *   as an `InterruptFrame`, calls `HandleInterrupt(frame)` on a 16-byte aligned
+ *   stack, restores the registers and returns with `IRETD`. The double fault
+ *   task starts at `DoubleFaultEntry` instead.
  * @author Brandon Belna (bbelna@aol.com)
- * @copyright Copyright 2026 Belna Software Foundation.
- *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ * @copyright
+ *   Copyright 2026 Belna Software Foundation.
+ *   Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
 .intel_syntax noprefix

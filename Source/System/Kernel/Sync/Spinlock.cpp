@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Sync/Spinlock.cpp
- * @brief Spinlock acquire and release.
+ * @brief Implements the spinlock that disables interrupts while held.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.

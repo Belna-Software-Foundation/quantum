@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Boot/Multiboot2Information.cpp
- * @brief Reads the boot information a Multiboot2 bootloader passes to the
- *        kernel.
+ * @brief Implements the reader for the boot information a Multiboot2 bootloader
+ *        passes to the kernel.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -12,64 +12,104 @@
 
 namespace Kernel {
   namespace {
-    /** @brief The header before the first tag: total size, then reserved. */
+    /**
+     * @brief The header before the first tag: total size, then reserved.
+     */
     struct InformationHeader {
-        /** @brief The size of the whole structure, in bytes. */
+        /**
+         * @brief The size of the whole structure, in bytes.
+         */
         UInt32 Length;
 
-        /** @brief Unused. */
+        /**
+         * @brief Unused.
+         */
         UInt32 Reserved;
     };
 
-    /** @brief The header of every tag. */
+    /**
+     * @brief The header of every tag.
+     */
     struct TagHeader {
-        /** @brief What the tag holds. */
+        /**
+         * @brief What the tag holds.
+         */
         UInt32 Type;
 
-        /** @brief The tag's size in bytes, header included, not padding. */
+        /**
+         * @brief The tag's size in bytes, header included, not padding.
+         */
         UInt32 Length;
     };
 
-    /** @brief The header of the memory map tag. */
+    /**
+     * @brief The header of the memory map tag.
+     */
     struct MemoryMapTag {
-        /** @brief `MemoryMapTagType`. */
+        /**
+         * @brief @ref MemoryMapTagType.
+         */
         UInt32 Type;
 
-        /** @brief The tag's size in bytes, entries included. */
+        /**
+         * @brief The tag's size in bytes, entries included.
+         */
         UInt32 Length;
 
-        /** @brief The size of each entry, which may grow in later versions. */
+        /**
+         * @brief The size of each entry, which may grow in later versions.
+         */
         UInt32 EntryLength;
 
-        /** @brief The entry format's version (`0`). */
+        /**
+         * @brief The entry format's version (`0`).
+         */
         UInt32 EntryVersion;
     };
 
-    /** @brief One region of the memory map. */
+    /**
+     * @brief One region of the memory map.
+     */
     struct MemoryMapEntry {
-        /** @brief The region's first byte. */
+        /**
+         * @brief The region's first byte.
+         */
         UInt64 Base;
 
-        /** @brief The region's size in bytes. */
+        /**
+         * @brief The region's size in bytes.
+         */
         UInt64 Length;
 
-        /** @brief What the region is; `AvailableMemoryType` if usable. */
+        /**
+         * @brief What the region is; @ref AvailableMemoryType if usable.
+         */
         UInt32 Type;
 
-        /** @brief Unused. */
+        /**
+         * @brief Unused.
+         */
         UInt32 Reserved;
     };
 
-    /** @brief The type of the tag that ends the list. */
+    /**
+     * @brief The type of the tag that ends the list.
+     */
     constexpr UInt32 EndTagType = 0;
 
-    /** @brief The type of the memory map tag. */
+    /**
+     * @brief The type of the memory map tag.
+     */
     constexpr UInt32 MemoryMapTagType = 6;
 
-    /** @brief The memory map type of memory free for the kernel to use. */
+    /**
+     * @brief The memory map type of memory free for the kernel to use.
+     */
     constexpr UInt32 AvailableMemoryType = 1;
 
-    /** @brief Every tag starts on a multiple of this. */
+    /**
+     * @brief Every tag starts on a multiple of this.
+     */
     constexpr Size TagAlignment = 8;
 
     /**

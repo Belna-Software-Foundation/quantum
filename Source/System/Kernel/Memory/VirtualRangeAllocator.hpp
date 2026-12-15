@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/Memory/VirtualRangeAllocator.hpp
- * @brief Hands out ranges of whole pages from a span of virtual addresses.
+ * @brief Declares the allocator that hands out ranges of whole pages from a
+ *        span of virtual addresses.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -14,29 +15,35 @@
 #include <Types.hpp>
 
 namespace Kernel {
-  /** @brief A range of pages in use: where it starts and how long it is. */
+  /**
+   * @brief A range of pages in use: where it starts and how long it is.
+   */
   struct VirtualRange {
-      /** @brief The range's first address. */
+      /**
+       * @brief The range's first address.
+       */
       VirtualAddress Start;
 
-      /** @brief The number of pages in the range. */
+      /**
+       * @brief The number of pages in the range.
+       */
       Size PageCount = 0;
   };
 
   /**
    * @brief Hands out ranges of whole pages from a span of virtual addresses.
-   * @details Tracks addresses only; it maps nothing. Two bitmaps with a bit
-   *          per page record which pages are in use and which page ends each
-   *          range, so `Free()` needs only the range's start. Allocation is
-   *          first fit. The caller provides the bitmaps, so this works before
-   *          any heap exists.
+   * @details
+   *   Tracks addresses only; it maps nothing. Two bitmaps with a bit per page
+   *   record which pages are in use and which page ends each range, so
+   *   @ref Free needs only the range's start. Allocation is first fit. The
+   *   caller provides the bitmaps, so this works before any heap exists.
    */
   class VirtualRangeAllocator {
     public:
       /**
        * @brief Returns how many words each bitmap needs for a span.
        * @param pageCount The number of pages in the span.
-       * @return The words in one bitmap. `Initialize()` takes two.
+       * @return The words in one bitmap. @ref Initialize takes two.
        */
       [[nodiscard]] static constexpr Size GetBitmapWordCount(Size pageCount) {
         return (pageCount + BitsPerWord - 1) / BitsPerWord;
@@ -54,8 +61,8 @@ namespace Kernel {
       /**
        * @brief Reserves a range of consecutive pages.
        * @param pageCount The number of pages.
-       * @return The range's first address; `Error::InvalidArgument` if
-       *         `pageCount` is 0, `Error::OutOfMemory` if no free range is
+       * @return The range's first address; @ref Error::InvalidArgument if
+       *         `pageCount` is 0, @ref Error::OutOfMemory if no free range is
        *         that long.
        */
       [[nodiscard]] Result<VirtualAddress> Allocate(Size pageCount);
@@ -63,7 +70,7 @@ namespace Kernel {
       /**
        * @brief Releases a range.
        * @details Panics if `start` is not the start of a range in use.
-       * @param start The address `Allocate()` returned.
+       * @param start The address @ref Allocate returned.
        * @return The number of pages the range had.
        */
       Size Free(VirtualAddress start);
@@ -71,20 +78,22 @@ namespace Kernel {
       /**
        * @brief Returns the length of a range in use.
        * @details Panics if `start` is not the start of a range in use.
-       * @param start The address `Allocate()` returned.
+       * @param start The address @ref Allocate returned.
        * @return The number of pages in the range.
        */
       [[nodiscard]] Size GetRangePageCount(VirtualAddress start) const;
 
       /**
        * @brief Finds the range in use that holds an address.
-       * @details Does not take the lock, so it can describe a fault that
-       *          happened while the lock was held. The caller must make sure
-       *          nothing changes the allocator meanwhile, as when reporting a
-       *          fatal fault with one processor running.
+       * @details
+       *   Does not take the lock, so it can describe a fault that happened
+       *   while the lock was held. The caller must make sure nothing changes
+       *   the allocator meanwhile, as when reporting a fatal fault with one
+       *   processor running.
        * @param address Any address.
-       * @return The range; `Error::NotFound` if the address is outside the
-       *         span or on a free page.
+       * @return
+       *   The range; @ref Error::NotFound if the address is outside the span or
+       *   on a free page.
        */
       [[nodiscard]] Result<VirtualRange> FindRange(
         VirtualAddress address
@@ -110,25 +119,39 @@ namespace Kernel {
       void Verify() const;
 
     private:
-      /** @brief The number of bits in a bitmap word. */
+      /**
+       * @brief The number of bits in a bitmap word.
+       */
       static constexpr Size BitsPerWord = 32;
 
-      /** @brief The span's first address. */
+      /**
+       * @brief The span's first address.
+       */
       VirtualAddress Start;
 
-      /** @brief The number of pages in the span. */
+      /**
+       * @brief The number of pages in the span.
+       */
       Size PageCount = 0;
 
-      /** @brief One bit per page: set while the page is in a range. */
+      /**
+       * @brief One bit per page: set while the page is in a range.
+       */
       UInt32* Used = nullptr;
 
-      /** @brief One bit per page: set on the last page of each range. */
+      /**
+       * @brief One bit per page: set on the last page of each range.
+       */
       UInt32* Ends = nullptr;
 
-      /** @brief The number of pages not in use. */
+      /**
+       * @brief The number of pages not in use.
+       */
       Size FreePageCount = 0;
 
-      /** @brief Guards the bitmaps and `FreePageCount`. */
+      /**
+       * @brief Guards the bitmaps and @ref FreePageCount.
+       */
       mutable Spinlock Lock;
 
       /**
@@ -142,8 +165,8 @@ namespace Kernel {
 
       /**
        * @brief Returns the length of the range starting at a page.
-       * @details The caller holds `Lock`, or keeps the bitmaps from changing
-       *          some other way (see `FindRange()`).
+       * @details The caller holds @ref Lock, or keeps the bitmaps from changing
+       *          some other way (see @ref FindRange).
        * @param first The range's first page.
        * @return The number of pages in the range.
        */

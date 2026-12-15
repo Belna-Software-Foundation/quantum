@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/Memory/PageCache.cpp
- * @brief Per-CPU caches of free single pages in front of the `PageAllocator`.
+ * @brief Implements the per-CPU caches of free single pages in front of the
+ *        @ref Kernel::PageAllocator.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -24,12 +25,12 @@ namespace Kernel {
   }
 
   void PageCache::Initialize(PageAllocator& allocator) {
-    this->Allocator = &allocator;
+    Allocator = &allocator;
   }
 
   Page* PageCache::AllocatePage(MemoryZone highestZone) {
     {
-      CpuPages& cpu = GetCurrentCpuPages();
+      CPUPages& cpu = GetCurrentCPUPages();
       SpinlockGuard guard(cpu.Lock);
 
       if (cpu.Counts[IndexOf(highestZone)] == 0) {
@@ -60,7 +61,7 @@ namespace Kernel {
     } else if (page->Has(Page::Cached)) {
       Panic("PageCache::FreePage: the page is already free (double free?)");
     } else {
-      CpuPages& cpu = GetCurrentCpuPages();
+      CPUPages& cpu = GetCurrentCPUPages();
       SpinlockGuard guard(cpu.Lock);
       UInt32 zone = IndexOf(page->Zone);
 
@@ -73,7 +74,7 @@ namespace Kernel {
   }
 
   void PageCache::Drain(UInt32 cpu) {
-    CpuPages& pages = Cpus[cpu];
+    CPUPages& pages = CPUs[cpu];
     SpinlockGuard guard(pages.Lock);
 
     for (UInt32 zone = 0; zone < MemoryZoneCount; ++zone) {
@@ -82,7 +83,7 @@ namespace Kernel {
   }
 
   void PageCache::DrainAll() {
-    for (UInt32 cpu = 0; cpu < MaximumCpuCount; ++cpu) {
+    for (UInt32 cpu = 0; cpu < MaximumCPUCount; ++cpu) {
       Drain(cpu);
     }
   }
@@ -90,7 +91,7 @@ namespace Kernel {
   Size PageCache::GetCachedPageCount() const {
     Size total = 0;
 
-    for (const CpuPages& cpu : Cpus) {
+    for (const CPUPages& cpu : CPUs) {
       SpinlockGuard guard(cpu.Lock);
 
       for (Size count : cpu.Counts) {
@@ -102,7 +103,7 @@ namespace Kernel {
   }
 
   void PageCache::Verify() const {
-    for (const CpuPages& cpu : Cpus) {
+    for (const CPUPages& cpu : CPUs) {
       SpinlockGuard guard(cpu.Lock);
 
       for (UInt32 zone = 0; zone < MemoryZoneCount; ++zone) {
@@ -133,14 +134,14 @@ namespace Kernel {
     }
   }
 
-  PageCache::CpuPages& PageCache::GetCurrentCpuPages() {
+  PageCache::CPUPages& PageCache::GetCurrentCPUPages() {
     // Safe while nothing can move this thread to another CPU between reading
     // the index and taking the lock. Once the scheduler preempts kernel code,
     // disable preemption around this.
-    return Cpus[Arch::GetCurrentCpu().Index];
+    return CPUs[Arch::GetCurrentCPU().Index];
   }
 
-  void PageCache::Refill(CpuPages& cpu, MemoryZone zone) {
+  void PageCache::Refill(CPUPages& cpu, MemoryZone zone) {
     Page* pages[BatchSize];
     Size count = Allocator->AllocatePageBatch(zone, pages, BatchSize);
 
@@ -149,7 +150,7 @@ namespace Kernel {
     }
   }
 
-  void PageCache::Flush(CpuPages& cpu, UInt32 zone, Size count) {
+  void PageCache::Flush(CPUPages& cpu, UInt32 zone, Size count) {
     Page* pages[BatchSize];
 
     while (count > 0 && cpu.Counts[zone] > 0) {
@@ -170,7 +171,7 @@ namespace Kernel {
     }
   }
 
-  void PageCache::Push(CpuPages& cpu, Page& page) {
+  void PageCache::Push(CPUPages& cpu, Page& page) {
     UInt32 zone = IndexOf(page.Zone);
 
     page.Set(Page::Cached);
@@ -180,7 +181,7 @@ namespace Kernel {
     ++cpu.Counts[zone];
   }
 
-  Page* PageCache::Pop(CpuPages& cpu, UInt32 zone) {
+  Page* PageCache::Pop(CPUPages& cpu, UInt32 zone) {
     Page* page = cpu.Stacks[zone];
 
     if (page == nullptr) {

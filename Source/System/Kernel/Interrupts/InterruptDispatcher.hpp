@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Interrupts/InterruptDispatcher.hpp
- * @brief The table of handlers for the interrupt controller's lines.
+ * @brief Declares the table of handlers for the interrupt controller's lines.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -21,16 +21,18 @@ namespace Kernel {
   using InterruptHandler = void (*)(void* context);
 
   /**
-   * @brief Calls the handler set for each interrupt line, and counts the
-   *        interrupts.
-   * @details Bookkeeping only: masking lines is the caller's job (see
-   *          `SetInterruptHandler()`). Setting and clearing must not race
-   *          with `Dispatch()`; the kernel does both with interrupts
-   *          disabled.
+   * @brief
+   *   Calls the handler set for each interrupt line, and counts the interrupts.
+   * @details
+   *   Bookkeeping only: masking lines is the caller's job (see
+   *   @ref SetInterruptHandler). Setting and clearing must not race with
+   *   @ref Dispatch; the kernel does both with interrupts disabled.
    */
   class InterruptDispatcher {
     public:
-      /** @brief The number of lines. */
+      /**
+       * @brief The number of lines.
+       */
       static constexpr UInt32 LineCount = Arch::InterruptLineCount;
 
       /**
@@ -80,22 +82,34 @@ namespace Kernel {
       [[nodiscard]] Size GetUnhandledCount() const;
 
     private:
-      /** @brief What is set for one line. */
+      /**
+       * @brief What is set for one line.
+       */
       struct Line {
-          /** @brief The handler, or `nullptr`. */
+          /**
+           * @brief The handler, or `nullptr`.
+           */
           InterruptHandler Handler = nullptr;
 
-          /** @brief The handler's context. */
+          /**
+           * @brief The handler's context.
+           */
           void* Context = nullptr;
 
-          /** @brief The interrupts handled. */
+          /**
+           * @brief The interrupts handled.
+           */
           Size HandledCount = 0;
       };
 
-      /** @brief Each line's handler and count. */
+      /**
+       * @brief Each line's handler and count.
+       */
       Line Lines[LineCount];
 
-      /** @brief The interrupts that came on a line with no handler. */
+      /**
+       * @brief The interrupts that came on a line with no handler.
+       */
       Size UnhandledCount = 0;
 
       /**
@@ -106,7 +120,9 @@ namespace Kernel {
        */
       [[nodiscard]] Line& GetLine(UInt32 line);
 
-      /** @copydoc GetLine */
+      /**
+       * @copydoc GetLine
+       */
       [[nodiscard]] const Line& GetLine(UInt32 line) const;
   };
 }

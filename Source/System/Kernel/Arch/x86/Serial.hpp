@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Arch/x86/Serial.hpp
- * @brief The early debug console: COM1.
+ * @brief Declares the early debug console: COM1.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -8,23 +8,33 @@
 
 #pragma once
 
+#include <IOutputSink.hpp>
+
 namespace Kernel::Arch::x86 {
   /**
-   * @brief Brings up the console port, polled (no interrupts).
-   * @details Programs COM1 for 38400 baud 8N1 with FIFOs enabled.
+   * @brief The early debug console: COM1, polled (no interrupts).
    */
-  void InitializeSerial();
+  class Serial final : public IOutputSink {
+    public:
+      /**
+       * @brief Brings up the port; call before the first @ref Put.
+       * @details Programs COM1 for 38400 baud 8N1 with FIFOs enabled.
+       */
+      void Initialize();
+
+      /**
+       * @brief Sends one character, and `\r` before it if it is `\n`.
+       * @details Waits until the transmitter is empty before each character it
+       *          sends, so it returns only once the port has taken it.
+       * @param character The character to send.
+       */
+      void Put(char character) override;
+  };
 
   /**
-   * @brief Waits until the transmitter is empty, then sends one character.
-   * @details Sends the character as is; no newline translation.
-   * @param character The character to send.
+   * @brief The kernel's serial port, COM1.
+   * @details Constant initialized: no constructor runs for globals. Pass it to
+   *          @ref AddOutputSink to have the console write to it.
    */
-  void WriteSerialCharacter(char character);
-
-  /**
-   * @brief Writes a null-terminated string, expanding `\n` to `\r\n`.
-   * @param text The string to write.
-   */
-  void WriteSerial(const char* text);
+  extern Serial KernelSerial;
 }

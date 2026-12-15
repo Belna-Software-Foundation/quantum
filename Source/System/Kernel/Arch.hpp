@@ -1,15 +1,16 @@
 /**
  * @file System/Kernel/Arch.hpp
  * @brief Selects the target architecture and exposes it as `Kernel::Arch`.
- * @details The only place that selects the target arch. Portable code includes
- *          this header and calls `Arch::DisableInterrupts()`,
- *          `Arch::PhysicalMemory::ToVirtual()` and so on, so every use of
- *          arch-specific code is visible at the call site. The build defines
- *          one `QUANTUM_ARCH_<arch>` macro; see
- *          `System/Kernel/CMake/KernelOptions.cmake`.
+ * @details
+ *   The only place that selects the target arch. Portable code includes this
+ *   header and calls `Arch::DisableInterrupts()`,
+ *   `Arch::PhysicalMemory::ToVirtual()` and so on, so every use of
+ *   arch-specific code is visible at the call site. The build defines one
+ *   `QUANTUM_ARCH_<arch>` macro; see `System/Kernel/CMake/KernelOptions.cmake`.
  * @author Brandon Belna (bbelna@aol.com)
- * @copyright Copyright 2026 Belna Software Foundation.
- *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ * @copyright
+ *   Copyright 2026 Belna Software Foundation.
+ *   Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
 #pragma once

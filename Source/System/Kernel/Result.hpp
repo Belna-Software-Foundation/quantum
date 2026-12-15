@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/Result.hpp
- * @brief `Result`: a value or an error, for fallible kernel operations.
+ * @brief Implements @ref Kernel::Result, a value or an error, for fallible
+ *        kernel operations.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -16,7 +17,7 @@
 namespace Kernel {
   /**
    * @brief Holds either a value of `ValueType` or an error of `ErrorType`.
-   * @details Created with `Success()` or `Failure()`. Reading the value of a
+   * @details Created with @ref Success or @ref Failure. Reading the value of a
    *          failed result, or the error of a successful one, traps.
    * @tparam ValueType The type of the value on success.
    * @tparam ErrorType The type of the error on failure.
@@ -172,21 +173,25 @@ namespace Kernel {
       }
 
     private:
-      /** @brief Selects the private constructor that holds a value. */
+      /**
+       * @brief Selects the private constructor that holds a value.
+       */
       struct SuccessTag {};
 
-      /** @brief Selects the private constructor that holds an error. */
+      /**
+       * @brief Selects the private constructor that holds an error.
+       */
       struct FailureTag {};
 
       /**
-       * @brief Creates a result holding a value; used by `Success()`.
+       * @brief Creates a result holding a value; used by @ref Success.
        * @param value The value to move in.
        */
       constexpr Result(SuccessTag, ValueType&& value)
         : Value(Move(value)), HoldsValue(true) {}
 
       /**
-       * @brief Creates a result holding an error; used by `Failure()`.
+       * @brief Creates a result holding an error; used by @ref Failure.
        * @param error The error to move in.
        */
       constexpr Result(FailureTag, ErrorType&& error)
@@ -194,9 +199,9 @@ namespace Kernel {
 
       /**
        * @brief Constructs this result's value or error from other's.
-       * @details `HoldsValue` must already be set to `other`'s. Nothing may be
-       *          alive in the union.
-       * @tparam OtherType A reference to `Result`: copies from an lvalue, moves
+       * @details @ref HoldsValue must already be set to `other`'s. Nothing may
+       *          be alive in the union.
+       * @tparam OtherType A @ref Result reference: copies from an lvalue, moves
        *                   from an rvalue.
        * @param other The result to copy or move from.
        */
@@ -210,7 +215,9 @@ namespace Kernel {
         }
       }
 
-      /** @brief Destroys whichever of `Value` or `ErrorCode` is alive. */
+      /**
+       * @brief Destroys whichever of @ref Value or @ref ErrorCode is alive.
+       */
       void Destroy() {
         if (HoldsValue) {
           Value.~ValueType();
@@ -219,14 +226,18 @@ namespace Kernel {
         }
       }
 
-      /** @brief Traps unless the result holds a value. */
+      /**
+       * @brief Traps unless the result holds a value.
+       */
       constexpr void RequireValue() const {
         if (!HoldsValue) {
           __builtin_trap();
         }
       }
 
-      /** @brief Traps unless the result holds an error. */
+      /**
+       * @brief Traps unless the result holds an error.
+       */
       constexpr void RequireError() const {
         if (HoldsValue) {
           __builtin_trap();
@@ -234,20 +245,24 @@ namespace Kernel {
       }
 
       union {
-          /** @brief The value; alive when `HoldsValue` is `true`. */
+          /**
+           * @brief The value; alive when @ref HoldsValue is `true`.
+           */
           ValueType Value;
-          /** @brief The error; alive when `HoldsValue` is `false`. */
+          /**
+           * @brief The error; alive when @ref HoldsValue is `false`.
+           */
           ErrorType ErrorCode;
       };
       /**
-       * @brief Whether the union holds `Value` (`true`) or `ErrorCode`
+       * @brief Whether the union holds @ref Value (`true`) or @ref ErrorCode
        *        (`false`).
        */
       bool HoldsValue;
   };
 
   /**
-   * @brief A `Result` for operations that produce no value: success, or an
+   * @brief A @ref Result for operations that produce no value: success, or an
    *        error of `ErrorType`.
    * @tparam ErrorType The type of the error on failure.
    */
@@ -308,16 +323,22 @@ namespace Kernel {
       }
 
     private:
-      /** @brief The error; value-initialized and unused on success. */
+      /**
+       * @brief The error; value-initialized and unused on success.
+       */
       ErrorType ErrorCode;
-      /** @brief Whether the result holds an error. */
+      /**
+       * @brief Whether the result holds an error.
+       */
       bool HoldsError;
 
-      /** @brief Creates a successful result; used by `Success()`. */
+      /**
+       * @brief Creates a successful result; used by @ref Success.
+       */
       constexpr Result() : ErrorCode(), HoldsError(false) {}
 
       /**
-       * @brief Creates a result holding an error; used by `Failure()`.
+       * @brief Creates a result holding an error; used by @ref Failure.
        * @param error The error to move in.
        */
       constexpr explicit Result(ErrorType&& error)

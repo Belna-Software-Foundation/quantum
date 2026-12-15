@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/Memory/Page.hpp
- * @brief The per-frame descriptor kept in the `PageFrameDatabase`.
+ * @brief Implements the per-frame descriptor kept in the
+ *        @ref Kernel::PageFrameDatabase.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -14,12 +15,12 @@
 namespace Kernel {
   /**
    * @brief What the kernel knows about one physical page frame.
-   * @details There is one `Page` per frame, in the `PageFrameDatabase`, so keep
-   *          it small: 24 bytes on a 32-bit machine.
+   * @details There is one @ref Page per frame, in the @ref PageFrameDatabase,
+   *          so keep it small: 24 bytes on a 32-bit machine.
    */
   struct Page {
       /**
-       * @brief The `PageAllocator`'s view of the frame.
+       * @brief The @ref PageAllocator's view of the frame.
        * @details Written only under the lock of the frame's zone, so the
        *          allocator can inspect any frame there.
        */
@@ -35,24 +36,31 @@ namespace Kernel {
          */
         Reserved,
 
-        /** @brief The first page of a free block in a buddy free list. */
+        /**
+         * @brief The first page of a free block in a buddy free list.
+         */
         Free,
 
         /**
-         * @brief The first page of a block handed out by the `PageAllocator`.
+         * @brief The first page of a block handed out by the
+         *        @ref PageAllocator.
          */
         Allocated,
       };
 
       /**
-       * @brief Bits in `Flags`.
+       * @brief Bits in @ref Flags.
        * @details Set by whoever owns an allocated page, without the zone lock.
        */
       enum Flag : UInt8 {
-        /** @brief Parked in a per-CPU `PageCache`. */
+        /**
+         * @brief Parked in a per-CPU @ref PageCache.
+         */
         Cached = 1 << 0,
 
-        /** @brief Part of a slab; `Owner` is the `SlabCache`. */
+        /**
+         * @brief Part of a slab; @ref Owner is the @ref SlabCache.
+         */
         Slab = 1 << 1,
       };
 
@@ -80,16 +88,24 @@ namespace Kernel {
        */
       UInt32 ReferenceCount = 0;
 
-      /** @brief Page table entries that map the page. */
+      /**
+       * @brief Page table entries that map the page.
+       */
       UInt32 MapCount = 0;
 
-      /** @brief The `PageAllocator`'s view of the frame. */
+      /**
+       * @brief The @ref PageAllocator's view of the frame.
+       */
       BlockState State = BlockState::Interior;
 
-      /** @brief A set of `Flag` bits. */
+      /**
+       * @brief A set of @ref Flag bits.
+       */
       UInt8 Flags = 0;
 
-      /** @brief The zone the frame lies in. */
+      /**
+       * @brief The zone the frame lies in.
+       */
       MemoryZone Zone = MemoryZone::Dma;
 
       /**
@@ -100,7 +116,7 @@ namespace Kernel {
 
       /**
        * @brief Checks whether the frame is never handed out.
-       * @return `true` if `State` is `Reserved`.
+       * @return `true` if @ref State is @ref BlockState::Reserved.
        */
       [[nodiscard]] bool IsReserved() const {
         return State == BlockState::Reserved;
@@ -108,7 +124,7 @@ namespace Kernel {
 
       /**
        * @brief Checks whether the page heads a free block.
-       * @return `true` if `State` is `Free`.
+       * @return `true` if @ref State is @ref BlockState::Free.
        */
       [[nodiscard]] bool IsFree() const {
         return State == BlockState::Free;
@@ -116,7 +132,7 @@ namespace Kernel {
 
       /**
        * @brief Checks whether the page heads an allocated block.
-       * @return `true` if `State` is `Allocated`.
+       * @return `true` if @ref State is @ref BlockState::Allocated.
        */
       [[nodiscard]] bool IsAllocated() const {
         return State == BlockState::Allocated;
@@ -125,7 +141,7 @@ namespace Kernel {
       /**
        * @brief Checks whether a flag is set.
        * @param flag The flag to test.
-       * @return `true` if `flag` is set in `Flags`.
+       * @return `true` if `flag` is set in @ref Flags.
        */
       [[nodiscard]] bool Has(Flag flag) const {
         return (Flags & flag) != 0;

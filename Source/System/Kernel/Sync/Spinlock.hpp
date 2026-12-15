@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Sync/Spinlock.hpp
- * @brief A spinlock that disables interrupts while held.
+ * @brief Declares the spinlock that disables interrupts while held.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -21,14 +21,14 @@ namespace Kernel {
     public:
       /**
        * @brief Disables interrupts, then spins until the lock is acquired.
-       * @details Saves whether interrupts were enabled, for `Unlock()` to
+       * @details Saves whether interrupts were enabled, for @ref Unlock to
        *          restore.
        */
       void Lock();
 
       /**
        * @brief Releases the lock, then re-enables interrupts if they were
-       *        enabled when `Lock()` was called.
+       *        enabled when @ref Lock was called.
        */
       void Unlock();
 
@@ -39,7 +39,7 @@ namespace Kernel {
       UInt32 Locked = 0;
 
       /**
-       * @brief Whether interrupts were enabled before the holder's `Lock()`.
+       * @brief Whether interrupts were enabled before the holder's @ref Lock.
        * @details Written only by the holder, after acquiring the lock.
        */
       bool InterruptsWereEnabled = false;

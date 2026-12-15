@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Macros.hpp
- * @brief Short names for compiler attributes and builtins.
+ * @brief Defines short names for compiler attributes and builtins.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -13,7 +13,9 @@
  */
 #define Q_ALWAYS_INLINE [[gnu::always_inline]] inline
 
-/** @brief Lays out a type without padding between its members. */
+/**
+ * @brief Lays out a type without padding between its members.
+ */
 #define Q_PACKED [[gnu::packed]]
 
 /**
@@ -29,7 +31,7 @@
 #define Q_UNREACHABLE() __builtin_unreachable()
 
 /**
- * @brief Helper for `Q_STRINGIFY`; turns its argument into a string literal
+ * @brief Helper for @ref Q_STRINGIFY; turns its argument into a string literal
  *        without expanding it.
  * @param Text The tokens to stringify.
  */

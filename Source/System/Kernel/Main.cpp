@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Main.cpp
- * @brief The kernel's C++ entry point.
+ * @brief Implements the kernel's C++ entry point.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -11,22 +11,28 @@
 #include <Console.hpp>
 #include <Debug.hpp>
 #include <Interrupts/Interrupts.hpp>
-#include <Memory/MemoryManager.hpp>
+#include <Memory/Memory.hpp>
 #include <Panic.hpp>
 #include <Time/SystemClock.hpp>
 #include <Types.hpp>
 
 extern "C" {
-  /** @brief The first byte of the kernel image, from the linker script. */
+  /**
+   * @brief The first byte of the kernel image, from the linker script.
+   */
   extern char KernelImageStart[];
 
-  /** @brief One past the kernel image's last byte, from the linker script. */
+  /**
+   * @brief One past the kernel image's last byte, from the linker script.
+   */
   extern char KernelImageEnd[];
 }
 
 namespace Kernel {
   namespace {
-    /** @brief The name of each `MemoryZone`, in order, for the report. */
+    /**
+     * @brief The name of each @ref MemoryZone, in order, for the report.
+     */
     constexpr const char* ZoneNames[MemoryZoneCount] = {
       "Dma",
       "Normal",
@@ -34,18 +40,20 @@ namespace Kernel {
     };
 
     /**
-     * @brief The value `CheckKernelMappings()` writes through a mapping.
+     * @brief The value @ref CheckMappingArea writes through a mapping.
      * @details "QUAN" in ASCII.
      */
     constexpr UInt32 MappingCheckValue = 0x5155'414E;
 
     /**
-     * @brief How long `CheckClock()` spins waiting for the first tick.
+     * @brief How long @ref CheckClock spins waiting for the first tick.
      * @details Far longer than one tick (1 ms) takes on any machine.
      */
     constexpr Size ClockCheckSpinLimit = 100'000'000;
 
-    /** @brief How long `CheckClock()` sleeps, in milliseconds. */
+    /**
+     * @brief How long @ref CheckClock sleeps, in milliseconds.
+     */
     constexpr UInt64 ClockCheckSleep = 10;
 
     /**
@@ -104,26 +112,25 @@ namespace Kernel {
     }
 
     /**
-     * @brief Checks `Arch::KernelMappings` end to end at both ends of the
-     *        mapping area.
-     * @details Maps a fresh page, writes through the mapping, reads the value
-     *          back through the direct map, then unmaps it. Panics on any
-     *          mismatch. Uses the area's addresses directly, so it must run
-     *          before anything takes ranges of the area. Debug builds only;
-     *          release builds leave it out.
+     * @brief Checks a mapping area end to end at both ends.
+     * @details
+     *   Maps a fresh page, writes through the mapping, reads the value back
+     *   through the direct map, then unmaps it. Panics on any mismatch. Uses
+     *   the area's addresses directly, so it must run before anything takes
+     *   ranges of the area. Debug builds only; release builds leave it out.
      */
-    [[maybe_unused]] void CheckKernelMappings() {
-      PageAllocator& allocator = GetPageAllocator();
-      Page* page = allocator.AllocatePages(0);
+    [[maybe_unused]] void CheckMappingArea() {
+      Page* page = KernelPageAllocator.AllocatePages(0);
       VirtualAddress addresses[] = {
-        Arch::KernelMappings::GetAreaStart(),
-        Arch::KernelMappings::GetAreaEnd() - PageSize
+        Arch::MappingArea::GetAreaStart(),
+        Arch::MappingArea::GetAreaEnd() - PageSize
       };
 
       if (page == nullptr) {
-        Panic("Main: no page for the KernelMappings check");
+        Panic("Main: no page for the MappingArea check");
       } else {
-        PhysicalAddress frame = allocator.GetDatabase().GetFrame(*page)
+        PhysicalAddress frame = KernelPageAllocator.GetDatabase()
+          .GetFrame(*page)
           .ToAddress();
         auto* direct = Arch::PhysicalMemory::ToVirtual(frame)
           .ToPointer<volatile UInt32>();
@@ -133,47 +140,45 @@ namespace Kernel {
 
           *direct = 0;
 
-          Arch::KernelMappings::Map(address, frame);
+          Arch::MappingArea::Map(address, frame);
 
           *mapped = MappingCheckValue;
 
           Result<PhysicalAddress> translated =
-            Arch::KernelMappings::Translate(address);
+            Arch::MappingArea::Translate(address);
           bool matches =
             *direct == MappingCheckValue &&
             translated.HasValue() &&
             translated.GetValue() == frame;
 
-          Arch::KernelMappings::Unmap(address);
+          Arch::MappingArea::Unmap(address);
 
-          if (!matches || Arch::KernelMappings::Translate(address).HasValue()) {
-            Panic("Main: the KernelMappings check failed");
+          if (!matches || Arch::MappingArea::Translate(address).HasValue()) {
+            Panic("Main: the MappingArea check failed");
           }
         }
 
-        allocator.FreePages(page, 0);
+        KernelPageAllocator.FreePages(page, 0);
       }
     }
 
     /**
-     * @brief Checks `KernelVirtualMemory` end to end.
-     * @details Allocates a few pages, fills them, and frees them; then maps
-     *          a high mem page, if the machine has any, and writes through the
-     *          mapping. Panics if the area or the free page counts do not
-     *          come back as they were. Debug builds only; release builds
-     *          leave it out.
+     * @brief Checks @ref VirtualMemory end to end.
+     * @details
+     *   Allocates a few pages, fills them, and frees them; then maps a high mem
+     *   page, if the machine has any, and writes through the mapping. Panics if
+     *   the area or the free page counts do not come back as they were. Debug
+     *   builds only; release builds leave it out.
      */
-    [[maybe_unused]] void CheckKernelVirtualMemory() {
-      KernelVirtualMemory& virtualMemory = GetKernelVirtualMemory();
-      PageAllocator& allocator = GetPageAllocator();
-      Size areaBefore = virtualMemory.GetFreeAreaPageCount();
+    [[maybe_unused]] void CheckVirtualMemory() {
+      Size areaBefore = KernelVirtualMemory.GetFreeAreaPageCount();
       auto* memory = static_cast<volatile UInt32*>(
-        virtualMemory.Allocate(4 * PageSize)
+        KernelVirtualMemory.Allocate(4 * PageSize)
       );
       Size words = 4 * PageSize / sizeof(UInt32);
 
       if (memory == nullptr) {
-        Panic("Main: the KernelVirtualMemory check could not allocate");
+        Panic("Main: the VirtualMemory check could not allocate");
       } else {
         for (Size index = 0; index < words; ++index) {
           memory[index] = static_cast<UInt32>(index);
@@ -181,44 +186,46 @@ namespace Kernel {
 
         for (Size index = 0; index < words; ++index) {
           if (memory[index] != static_cast<UInt32>(index)) {
-            Panic("Main: KernelVirtualMemory memory did not read back");
+            Panic("Main: VirtualMemory memory did not read back");
           }
         }
 
-        virtualMemory.Free(const_cast<UInt32*>(memory));
+        KernelVirtualMemory.Free(const_cast<UInt32*>(memory));
 
-        if (Page* page = allocator.AllocatePages(0, MemoryZone::HighMem)) {
+        if (
+          Page* page = KernelPageAllocator.AllocatePages(0, MemoryZone::HighMem)
+        ) {
           auto* mapped = static_cast<volatile UInt32*>(
-            virtualMemory.MapPage(*page)
+            KernelVirtualMemory.MapPage(*page)
           );
 
           if (mapped == nullptr) {
-            Panic("Main: KernelVirtualMemory could not map a HighMem page");
+            Panic("Main: VirtualMemory could not map a HighMem page");
           } else {
             mapped[0] = MappingCheckValue;
 
             if (mapped[0] != MappingCheckValue) {
               Panic("Main: a HighMem page did not read back");
             } else {
-              virtualMemory.Unmap(const_cast<UInt32*>(mapped));
-              allocator.FreePages(page, 0);
+              KernelVirtualMemory.Unmap(const_cast<UInt32*>(mapped));
+              KernelPageAllocator.FreePages(page, 0);
             }
           }
         }
 
-        if (virtualMemory.GetFreeAreaPageCount() != areaBefore) {
-          Panic("Main: the KernelVirtualMemory check leaked address space");
+        if (KernelVirtualMemory.GetFreeAreaPageCount() != areaBefore) {
+          Panic("Main: the VirtualMemory check leaked address space");
         } else {
-          virtualMemory.Verify();
+          KernelVirtualMemory.Verify();
         }
       }
     }
 
     /**
-     * @brief Checks that timer interrupts arrive and that `Sleep()` waits
+     * @brief Checks that timer interrupts arrive and that @ref Sleep waits
      *        long enough.
      * @details Needs interrupts enabled. Panics if no tick arrives within
-     *          `ClockCheckSpinLimit` spins, or if `Sleep()` returns early.
+     *          @ref ClockCheckSpinLimit spins, or if @ref Sleep returns early.
      *          Debug builds only; release builds leave it out.
      */
     [[maybe_unused]] void CheckClock() {
@@ -251,16 +258,16 @@ namespace Kernel {
     void ReportClock() {
       const InterruptDispatcher& interrupts = GetInterruptDispatcher();
 
-      Arch::WriteSerial("Clock: ");
-      WriteDecimal(Clock::TickFrequency);
-      Arch::WriteSerial(" Hz, ");
-      WriteDecimal(static_cast<Size>(GetSystemClock().GetMilliseconds()));
-      Arch::WriteSerial(" ms since the timer started\n");
-      Arch::WriteSerial("Interrupts: ");
-      WriteDecimal(interrupts.GetHandledCount(Arch::TimerInterruptLine));
-      Arch::WriteSerial(" timer, ");
-      WriteDecimal(interrupts.GetUnhandledCount());
-      Arch::WriteSerial(" unhandled\n");
+      PrintLine(
+        "Clock: %u Hz, %ju ms since the timer started",
+        Clock::TickFrequency,
+        GetSystemClock().GetMilliseconds()
+      );
+      PrintLine(
+        "Interrupts: %zu timer, %zu unhandled",
+        interrupts.GetHandledCount(Arch::TimerInterruptLine),
+        interrupts.GetUnhandledCount()
+      );
     }
 
     /**
@@ -268,48 +275,46 @@ namespace Kernel {
      *        the mapping area, to the console.
      */
     void ReportMemory() {
-      const PageAllocator& allocator = GetPageAllocator();
-
       for (UInt32 zone = 0; zone < MemoryZoneCount; ++zone) {
         MemoryZone kind = static_cast<MemoryZone>(zone);
 
-        Arch::WriteSerial("Memory: ");
-        Arch::WriteSerial(ZoneNames[zone]);
-        Arch::WriteSerial(" ");
-        WriteDecimal(allocator.GetFreePageCount(kind) * PageSize / 1024);
-        Arch::WriteSerial(" KiB free of ");
-        WriteDecimal(allocator.GetManagedPageCount(kind) * PageSize / 1024);
-        Arch::WriteSerial(" KiB\n");
+        PrintLine(
+          "Memory: %s %zu KiB free of %zu KiB",
+          ZoneNames[zone],
+          KernelPageAllocator.GetFreePageCount(kind) * PageSize / 1024,
+          KernelPageAllocator.GetManagedPageCount(kind) * PageSize / 1024
+        );
       }
 
-      Arch::WriteSerial("Memory: mapping area ");
-      WriteDecimal(
-        GetKernelVirtualMemory().GetFreeAreaPageCount() * PageSize / 1024
+      PrintLine(
+        "Memory: mapping area %zu KiB free",
+        KernelVirtualMemory.GetFreeAreaPageCount() * PageSize / 1024
       );
-      Arch::WriteSerial(" KiB free\n");
     }
   }
 
   /**
    * @brief The kernel's C++ entry point, called by the arch entry code.
-   * @details Brings up the serial console, the direct map, the processor's
-   *          exception handling and the interrupt controller, then memory
-   *          management: the page allocator, page cache and heap, and the
-   *          kernel's mapping area. Then starts the clock and enables
-   *          interrupts. Reports the memory it found and the clock, then
-   *          halts this processor forever.
-   *          Panics if a Multiboot2 bootloader did not start the kernel,
-   *          since the memory map comes from it.
+   * @details
+   *   Brings up the console on the serial port, the direct map, the
+   *   processor's exception handling and the interrupt controller, then memory
+   *   management: the page allocator, page cache and heap, and the kernel's
+   *   mapping area. Then starts the clock and enables interrupts. Reports the
+   *   memory it found and the clock, then halts this processor forever.
+   *
+   *   Panics if a Multiboot2 bootloader did not start the kernel, since the
+   *   memory map comes from it.
    * @param bootloaderMagic The magic value the bootloader passed in `EAX`.
-   * @param bootInformation The physical address of the Multiboot2 boot
-   *                        information structure.
+   * @param bootInformation
+   *   The physical address of the Multiboot2 boot information structure.
    */
   extern "C" [[noreturn]] void Main(
     UInt32 bootloaderMagic,
     UIntPtr bootInformation
   ) {
-    Arch::InitializeSerial();
-    Arch::WriteSerial("Quantum\n");
+    Arch::KernelSerial.Initialize();
+    AddOutputSink(Arch::KernelSerial);
+    PrintLine("Quantum");
 
     if (bootloaderMagic != Multiboot2Information::BootloaderMagic) {
       Panic("Main: not started by a Multiboot2 bootloader");
@@ -317,15 +322,15 @@ namespace Kernel {
       BootMemoryMap map;
 
       Arch::PhysicalMemory::InitializeDirectMap();
-      Arch::InitializeCpu();
+      Arch::InitializeCPU();
       InitializeInterrupts();
 
       ReadBootMemoryMap(PhysicalAddress(bootInformation), map);
-      InitializeMemoryManager(map);
+      InitializeMemory(map);
 
       if constexpr (IsDebugBuild) {
-        CheckKernelMappings();
-        CheckKernelVirtualMemory();
+        CheckMappingArea();
+        CheckVirtualMemory();
       }
 
       InitializeSystemClock();

@@ -11,7 +11,7 @@
 #   -c, --clean    delete each configuration's build first
 #   -h, --help     show this help
 #
-# Builds go to Build/Tests/<Configuration>.
+# Builds go to Build/Testing/<Configuration>.
 
 set -euo pipefail
 
@@ -67,14 +67,14 @@ for Configuration in "${Configurations[@]}"; do
     host-tsan) Bits=64; Sanitizers="thread" ;;
   esac
 
-  BuildDirectory="Build/Tests/$Configuration"
+  BuildDirectory="Build/Testing/$Configuration"
 
   if $Clean; then
     rm -rf "$BuildDirectory"
   fi
 
   if [[ ! -f "$BuildDirectory/CMakeCache.txt" ]]; then
-    cmake -S Source/System/Kernel/Tests -B "$BuildDirectory" -G Ninja \
+    cmake -S Source/System/Kernel/Testing -B "$BuildDirectory" -G Ninja \
       -D CMAKE_CXX_COMPILER=clang++ \
       -D HostBits="$Bits" \
       -D Sanitizers="$Sanitizers" \

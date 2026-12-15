@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Time/Clock.hpp
- * @brief Counts timer ticks and turns them into time.
+ * @brief Declares the clock that counts timer ticks and turns them into time.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -19,7 +19,9 @@ namespace Kernel {
    */
   class Clock {
     public:
-      /** @brief The ticks per second the timer is started at. */
+      /**
+       * @brief The ticks per second the timer is started at.
+       */
       static constexpr UInt32 TickFrequency = 1000;
 
       static_assert(
@@ -27,7 +29,9 @@ namespace Kernel {
         "GetMilliseconds() needs a whole number of milliseconds per tick"
       );
 
-      /** @brief Counts one tick; called from the timer interrupt. */
+      /**
+       * @brief Counts one tick; called from the timer interrupt.
+       */
       void Tick();
 
       /**

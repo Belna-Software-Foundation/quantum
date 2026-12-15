@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Interrupts/Interrupts.cpp
- * @brief The kernel's interrupt handlers: setting them, and the entry the
- *        arch code calls.
+ * @brief Implements the kernel's interrupt handlers: setting them, and the
+ *        entry the arch code calls.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -16,11 +16,11 @@ namespace Kernel {
      * @brief The kernel's interrupt handlers.
      * @details Constant initialized: no constructor runs for globals.
      */
-    InterruptDispatcher KInterruptDispatcher;
+    InterruptDispatcher Interrupts;
   }
 
   void InitializeInterrupts() {
-    Arch::InitializeInterruptController();
+    Arch::InitializeInterrupts();
   }
 
   void SetInterruptHandler(
@@ -30,24 +30,24 @@ namespace Kernel {
   ) {
     bool wereEnabled = Arch::SaveAndDisableInterrupts();
 
-    KInterruptDispatcher.SetHandler(line, handler, context);
-    Arch::UnmaskInterruptLine(line);
+    Interrupts.SetHandler(line, handler, context);
+    Arch::UnmaskInterrupt(line);
     Arch::RestoreInterrupts(wereEnabled);
   }
 
   void ClearInterruptHandler(UInt32 line) {
     bool wereEnabled = Arch::SaveAndDisableInterrupts();
 
-    Arch::MaskInterruptLine(line);
-    KInterruptDispatcher.ClearHandler(line);
+    Arch::MaskInterrupt(line);
+    Interrupts.ClearHandler(line);
     Arch::RestoreInterrupts(wereEnabled);
   }
 
   void HandleInterruptLine(UInt32 line) {
-    KInterruptDispatcher.Dispatch(line);
+    Interrupts.Dispatch(line);
   }
 
   const InterruptDispatcher& GetInterruptDispatcher() {
-    return KInterruptDispatcher;
+    return Interrupts;
   }
 }

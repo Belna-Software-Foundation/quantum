@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Memory/Types.hpp
- * @brief Strong types for memory addresses.
+ * @brief Implements strong types for memory addresses.
  * @details Physical addresses, virtual addresses and page frame numbers are
  *          distinct types: mixing them does not compile.
  * @author Brandon Belna (bbelna@aol.com)
@@ -14,16 +14,24 @@
 #include <TypeTraits.hpp>
 
 namespace Kernel {
-  /** @brief log2 of `PageSize`: the bit shift between addresses and frames. */
+  /**
+   * @brief The bit shift between addresses and frames: log2 of @ref PageSize.
+   */
 
   inline constexpr Size PageShift = 12;
-  /** @brief The size of a page in bytes (4 KiB). */
+  /**
+   * @brief The size of a page in bytes (4 KiB).
+   */
   inline constexpr Size PageSize = Size(1) << PageShift;
 
-  /** @brief Tag type for addresses in the physical address space. */
+  /**
+   * @brief Tag type for addresses in the physical address space.
+   */
   struct PhysicalAddressSpace;
 
-  /** @brief Tag type for addresses in the virtual address space. */
+  /**
+   * @brief Tag type for addresses in the virtual address space.
+   */
   struct VirtualAddressSpace;
 
   /**
@@ -35,7 +43,9 @@ namespace Kernel {
   template<typename AddressSpaceType>
   class Address {
     public:
-      /** @brief Creates the null address. */
+      /**
+       * @brief Creates the null address.
+       */
       constexpr Address() = default;
 
       /**
@@ -236,24 +246,32 @@ namespace Kernel {
       }
 
     private:
-      /** @brief The address. */
+      /**
+       * @brief The address.
+       */
       UIntPtr Value = 0;
   };
 
-  /** @brief An address in the physical address space. */
+  /**
+   * @brief An address in the physical address space.
+   */
   using PhysicalAddress = Address<PhysicalAddressSpace>;
 
-  /** @brief An address in the virtual address space. */
+  /**
+   * @brief An address in the virtual address space.
+   */
   using VirtualAddress = Address<VirtualAddressSpace>;
 
   /**
-   * @brief A physical page frame: a physical address divided by `PageSize`.
+   * @brief A physical page frame: a physical address divided by @ref PageSize.
    * @details Frame numbers stay representable where the frame's end address
    *          would not (the frame limit of a 32-bit machine is 4 GiB).
    */
   class PageFrameNumber {
     public:
-      /** @brief Creates frame 0. */
+      /**
+       * @brief Creates frame 0.
+       */
       constexpr PageFrameNumber() = default;
 
       /**
@@ -412,7 +430,9 @@ namespace Kernel {
       }
 
     private:
-      /** @brief The frame number. */
+      /**
+       * @brief The frame number.
+       */
       UIntPtr Value = 0;
   };
 }

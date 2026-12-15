@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Arch/x86/i586/Interrupts.hpp
- * @brief i586 interrupt entry: the frame the entry code saves, and the
+ * @brief Declares i586 interrupt entry: the frame the entry code saves, and the
  *        function it calls for every vector.
  * @details x86-internal.
  * @author Brandon Belna (bbelna@aol.com)
@@ -13,7 +13,9 @@
 #include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
-  /** @brief The number of vectors the processor reserves for exceptions. */
+  /**
+   * @brief The number of vectors the processor reserves for exceptions.
+   */
   inline constexpr UInt32 ExceptionVectorCount = 32;
 
   /**
@@ -23,88 +25,139 @@ namespace Kernel::Arch::x86 {
   inline constexpr UInt32 InterruptEntryCount = 48;
 
   /**
-   * @brief The registers `Interrupts.asm` saves on the stack, lowest address
-   *        first.
-   * @details The processor pushes the last three fields. For an interrupt
-   *          of kernel code it pushes no stack pointer: the interrupted code's
-   *          `ESP` is the address just past `EFlags`.
+   * @brief
+   *   The registers of the interrupted code, as `Interrupts.asm` saves them on
+   *   the stack; lowest address first.
+   * @details
+   *   The frame is built from the top down. The processor pushes @ref EFlags,
+   *   @ref CS and @ref EIP, and for some exceptions an error code. The vector's
+   *   entry pushes a 0 where the processor pushed no error code, then the
+   *   vector. `InterruptCommon` saves the general registers with `PUSHAD` and
+   *   stores the segment registers below them. On the way out it reloads every
+   *   register from the frame, so a handler that changes a field changes the
+   *   interrupted code's register; @ref EntryESP, @ref Vector and
+   *   @ref ErrorCode are dropped instead. A segment selector takes a 32-bit
+   *   slot, of which only the low 16 bits are meaningful. For an interrupt of
+   *   kernel code the processor pushes no stack pointer: the interrupted code's
+   *   `ESP` is the address just past @ref EFlags.
    */
   struct InterruptFrame {
       /**
-       * @brief The interrupted code's segment registers; only the low 16
-       *        bits are meaningful.
+       * @brief The interrupted code's `GS` segment selector.
        */
-      UInt32 Gs;
-
-      /** @copydoc Gs */
-      UInt32 Fs;
-
-      /** @copydoc Gs */
-      UInt32 Es;
-
-      /** @copydoc Gs */
-      UInt32 Ds;
-
-      /** @brief The interrupted code's general registers. */
-      UInt32 Edi;
-
-      /** @copydoc Edi */
-      UInt32 Esi;
-
-      /** @copydoc Edi */
-      UInt32 Ebp;
+      UInt32 GS;
 
       /**
-       * @brief The stack pointer `PUSHAD` saw, inside the entry code; not
-       *        the interrupted code's.
+       * @brief The interrupted code's `FS` segment selector.
        */
-      UInt32 EntryEsp;
+      UInt32 FS;
 
-      /** @copydoc Edi */
-      UInt32 Ebx;
+      /**
+       * @brief The interrupted code's `ES` segment selector.
+       */
+      UInt32 ES;
 
-      /** @copydoc Edi */
-      UInt32 Edx;
+      /**
+       * @brief The interrupted code's `DS` segment selector.
+       * @details The entry code loads the kernel's data segment into `DS`
+       *          and `ES` before it calls the handler.
+       */
+      UInt32 DS;
 
-      /** @copydoc Edi */
-      UInt32 Ecx;
+      /**
+       * @brief The interrupted code's `EDI` register.
+       */
+      UInt32 EDI;
 
-      /** @copydoc Edi */
-      UInt32 Eax;
+      /**
+       * @brief The interrupted code's `ESI` register.
+       */
+      UInt32 ESI;
 
-      /** @brief The interrupt's vector. */
+      /**
+       * @brief The interrupted code's `EBP` register, by convention its
+       *        frame pointer.
+       */
+      UInt32 EBP;
+
+      /**
+       * @brief The stack pointer `PUSHAD` saved: the address of @ref Vector,
+       *        inside what the entry code pushed.
+       * @details Not the interrupted code's stack pointer. `POPAD` skips it,
+       *          so changing it has no effect.
+       */
+      UInt32 EntryESP;
+
+      /**
+       * @brief The interrupted code's `EBX` register.
+       */
+      UInt32 EBX;
+
+      /**
+       * @brief The interrupted code's `EDX` register.
+       */
+      UInt32 EDX;
+
+      /**
+       * @brief The interrupted code's `ECX` register.
+       */
+      UInt32 ECX;
+
+      /**
+       * @brief The interrupted code's `EAX` register.
+       */
+      UInt32 EAX;
+
+      /**
+       * @brief The interrupt's vector: 0 to 31 for a CPU exception, 32 to 47
+       *        for the interrupt controller's lines 0 to 15.
+       * @details Pushed by the vector's entry in `Interrupts.asm`.
+       */
       UInt32 Vector;
 
-      /** @brief The processor's error code, or 0 if it pushes none. */
+      /**
+       * @brief The error code the processor pushed for the exception, or 0
+       *        where it pushes none.
+       * @details Only exceptions 8, 10 to 14, 17, 21, 29 and 30 have one;
+       *          what it means depends on the exception.
+       */
       UInt32 ErrorCode;
 
       /**
-       * @brief Where the interrupted code resumes: the faulting instruction
-       *        for a fault, the next one for a trap.
+       * @brief Where the interrupted code resumes.
+       * @details The faulting instruction for a fault, so that it runs
+       *          again; the next instruction for a trap or a hardware
+       *          interrupt.
        */
-      UInt32 Eip;
+      UInt32 EIP;
 
       /**
-       * @brief The interrupted code's code segment; only the low 16 bits
-       *        are meaningful.
+       * @brief The interrupted code's code segment selector.
+       * @details Its low two bits are the ring the code was running in.
        */
-      UInt32 Cs;
+      UInt32 CS;
 
-      /** @brief The interrupted code's flags. */
+      /**
+       * @brief The interrupted code's `EFLAGS` register, as it was before
+       *        the interrupt.
+       * @details The processor clears `IF` only after saving the flags, so
+       *          `IF` here tells whether the interrupted code had interrupts
+       *          enabled.
+       */
       UInt32 EFlags;
   };
 
   extern "C" {
     /**
-     * @brief The entry point for each vector below `InterruptEntryCount`,
+     * @brief The entry point for each vector below @ref InterruptEntryCount,
      *        from `Interrupts.asm`.
      */
     extern const UIntPtr InterruptEntries[InterruptEntryCount];
 
     /**
      * @brief Handles an interrupt, called by the entry code: exceptions go
-     *        to `HandleException()`, the controller's lines to
-     *        `HandleHardwareInterrupt()`.
+     *        to @ref HandleException, the controller's lines to
+     *        @ref HandleHardwareInterrupt.
      * @param frame The saved registers; changes are restored on return.
      */
     void HandleInterrupt(InterruptFrame& frame);

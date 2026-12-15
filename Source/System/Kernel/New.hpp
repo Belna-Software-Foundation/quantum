@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/New.hpp
- * @brief Placement new.
+ * @brief Implements placement new.
  * @details The kernel defines it; hosted builds (the host tests) must use the
  *          standard library's, which is defined inline in `<new>`.
  * @author Brandon Belna (bbelna@aol.com)

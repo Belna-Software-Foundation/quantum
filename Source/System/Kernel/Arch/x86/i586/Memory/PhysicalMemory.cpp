@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/Arch/x86/i586/Memory/PhysicalMemory.cpp
- * @brief The i586 direct map: physical memory below 768 MiB at 3 GiB.
+ * @brief Implements the i586 direct map: physical memory below 768 MiB at 3
+ *        GiB.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.

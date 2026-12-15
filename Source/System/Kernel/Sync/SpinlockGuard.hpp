@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Sync/SpinlockGuard.hpp
- * @brief Scoped holder of a `Spinlock`.
+ * @brief Implements the scoped holder of a @ref Kernel::Spinlock.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -11,7 +11,9 @@
 #include <Sync/Spinlock.hpp>
 
 namespace Kernel {
-  /** @brief Holds a `Spinlock` for the guard's lifetime. */
+  /**
+   * @brief Holds a @ref Spinlock for the guard's lifetime.
+   */
   class SpinlockGuard {
     public:
       /**
@@ -22,7 +24,9 @@ namespace Kernel {
         lock.Lock();
       }
 
-      /** @brief Releases the lock. */
+      /**
+       * @brief Releases the lock.
+       */
       ~SpinlockGuard() {
         Lock.Unlock();
       }
@@ -31,7 +35,9 @@ namespace Kernel {
       SpinlockGuard& operator=(const SpinlockGuard&) = delete;
 
     private:
-      /** @brief The held lock. */
+      /**
+       * @brief The held lock.
+       */
       Spinlock& Lock;
   };
 }

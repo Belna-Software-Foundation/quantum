@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Error.hpp
- * @brief The kernel's error codes.
+ * @brief Defines the kernel's error codes.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -13,26 +13,38 @@
 namespace Kernel {
   /**
    * @brief Why a kernel operation failed.
-   * @details The default error type of `Result`. Values start at `1`, so no
+   * @details The default error type of @ref Result. Values start at `1`, so no
    *          error is `0`.
    */
   enum class Error : UInt32 {
-    /** @brief An argument was outside what the operation accepts. */
+    /**
+     * @brief An argument was outside what the operation accepts.
+     */
     InvalidArgument = 1,
 
-    /** @brief Not enough memory was available. */
+    /**
+     * @brief Not enough memory was available.
+     */
     OutOfMemory,
 
-    /** @brief The requested object does not exist. */
+    /**
+     * @brief The requested object does not exist.
+     */
     NotFound,
 
-    /** @brief The object to create already exists. */
+    /**
+     * @brief The object to create already exists.
+     */
     AlreadyExists,
 
-    /** @brief The operation is not supported. */
+    /**
+     * @brief The operation is not supported.
+     */
     NotSupported,
 
-    /** @brief The operation is not implemented yet. */
+    /**
+     * @brief The operation is not implemented yet.
+     */
     NotImplemented,
   };
 }

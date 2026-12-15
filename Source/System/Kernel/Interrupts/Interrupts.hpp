@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Interrupts/Interrupts.hpp
- * @brief The kernel's interrupt handlers: setting them, and the entry the
- *        arch code calls.
+ * @brief Declares the kernel's interrupt handlers: setting them, and the entry
+ *        the arch code calls.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -14,8 +14,8 @@
 namespace Kernel {
   /**
    * @brief Sets up the interrupt controller with every line masked.
-   * @details Call once, with interrupts disabled, after
-   *          `Arch::InitializeCpu()`.
+   * @details Call once, with interrupts disabled, after the arch code has set
+   *          up the processor.
    */
   void InitializeInterrupts();
 

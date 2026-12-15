@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Interrupts/InterruptDispatcher.cpp
- * @brief The table of handlers for the interrupt controller's lines.
+ * @brief Implements the table of handlers for the interrupt controller's lines.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.

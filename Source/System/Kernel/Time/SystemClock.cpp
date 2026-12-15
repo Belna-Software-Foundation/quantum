@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Time/SystemClock.cpp
- * @brief The kernel's clock, driven by the timer interrupt.
+ * @brief Implements the kernel's clock, driven by the timer interrupt.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -17,7 +17,7 @@ namespace Kernel {
      * @brief The system clock.
      * @details Constant initialized: no constructor runs for globals.
      */
-    Clock KSystemClock;
+    Clock SystemClock;
 
     /**
      * @brief Counts a tick of the timer.
@@ -26,7 +26,7 @@ namespace Kernel {
     void HandleTimerInterrupt(void* context) {
       static_cast<void>(context);
 
-      KSystemClock.Tick();
+      SystemClock.Tick();
     }
   }
 
@@ -40,7 +40,7 @@ namespace Kernel {
   }
 
   const Clock& GetSystemClock() {
-    return KSystemClock;
+    return SystemClock;
   }
 
   void Sleep(UInt64 milliseconds) {
@@ -48,9 +48,9 @@ namespace Kernel {
       Panic("Sleep: interrupts are disabled");
     } else {
       // The next tick may come right away, so wait for one more.
-      UInt64 end = KSystemClock.GetMilliseconds() + milliseconds + 1;
+      UInt64 end = SystemClock.GetMilliseconds() + milliseconds + 1;
 
-      while (KSystemClock.GetMilliseconds() < end) {
+      while (SystemClock.GetMilliseconds() < end) {
         Arch::WaitForInterrupt();
       }
     }

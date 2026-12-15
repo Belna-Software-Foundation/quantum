@@ -22,14 +22,19 @@ you changed. Running it over a whole file reflows code that is already right.
   ```cpp
   /**
    * @file System/Kernel/Memory/PageCache.hpp
-   * @brief Per-CPU caches of free single pages in front of the `PageAllocator`.
+   * @brief Declares the per-CPU caches of free single pages in front of the
+   *        @ref Kernel::PageAllocator.
    * @author Brandon Belna (bbelna@aol.com)
    * @copyright Copyright 2026 Belna Software Foundation.
    *            Licensed under GNU GPL v2. See LICENSE.md for details.
    */
   ```
 
-  The `@file` path is relative to `Source/`.
+  The `@file` path is relative to `Source/`. The `@brief` of a `.hpp` or `.cpp`
+  starts with what the file does:
+  - `Declares ...`: a header whose code is in a `.cpp`.
+  - `Implements ...`: a `.cpp`, or a header that holds the code itself.
+  - `Defines ...`: a header of only types, constants, aliases or macros.
 
 ## Includes
 
@@ -42,14 +47,16 @@ then Quantum headers. clang-format enforces this.
 #include <vector>
 
 #include <Memory/SlabCache.hpp>
-#include <Tests/Framework/Test.hpp>
+#include <Testing/Framework/Test.hpp>
 ```
 
 ## Namespaces
 
 - Namespaces do not mirror folders. All portable kernel code is directly in
   `Kernel`, with no subsystem namespaces. Put the context in the type name
-  instead: `MemoryManager`, not `Memory::Manager`.
+  instead: `InterruptDispatcher`, not `Interrupts::Dispatcher`.
+- The one exception is `Kernel::Testing`, which holds the test framework, the
+  controls of the fakes, and helpers shared between test files.
 - Avoid bare generic type names such as `Object`, `Lock`, `Entry`, `Table` or
   `Handle`.
 - File-local helpers go in an anonymous namespace; shared implementation
@@ -67,25 +74,26 @@ then Quantum headers. clang-format enforces this.
 | Thing | Style | Example |
 |---|---|---|
 | Types, enums, enum values | PascalCase | `PageAllocator`, `MemoryZone::HighMem` |
+| Interfaces (only pure virtual functions) | `I` + PascalCase | `IOutputSink` |
 | Functions and methods | PascalCase | `AllocatePages()` |
 | Data members, public or private | PascalCase | `page->Next`, `cpu.Lock` |
 | Constants (`constexpr`) | PascalCase | `MaximumOrder`, `DmaZoneEnd` |
 | Locals and parameters | camelCase | `frameEnd`, `highestZone` |
-| Mutable namespace-scope variables | `K` + PascalCase | `KPageAllocator`, `KHeap` |
+| Mutable namespace-scope variables | PascalCase | `KernelPageAllocator`, `MaskedLines` |
 | Template type parameters | PascalCase ending in `Type` | `ValueType`, `ErrorType` |
 | Macros | `Q_` + SCREAMING_CASE | `Q_ALWAYS_INLINE` |
 | Build defines | `QUANTUM_` + SCREAMING_CASE | `QUANTUM_ARCH_X86`, `QUANTUM_DEBUG` |
 
-- Spell words out (`PortInputOutput`, `ControlRegister0Paging`). Established
-  short forms such as `Arch`, `Cpu` and `Dma` are fine.
+- Spell words out (`InterruptDispatcher`, `ControlRegister0Paging`).
+  Established short forms such as `Arch`, `CPU`, `Dma` and `IO` are fine.
 - Getters start with `Get` (`GetFreePageCount()`, `GetValue()`). Predicates use
   `Is` or `Has` (`IsFree()`, `HasValue()`); conversions use `To` or `From`
   (`ToAddress()`, `FromPointer()`).
 - Variables at namespace scope, in an anonymous namespace or not and
-  `thread_local` included, start with `K` (`PageAllocator KPageAllocator;`).
-  The prefix keeps them from clashing with their type's name and marks them
-  as state shared across the file. `static` variables inside a function are
-  locals and stay camelCase. `constexpr` constants take no prefix.
+  `thread_local` included, are PascalCase with no prefix letter
+  (`Size SpuriousInterrupts;`). Where that would clash with the type's name,
+  say which one it is: `PageAllocator KernelPageAllocator;`. `static` variables
+  inside a function are locals and stay camelCase.
 - A data member may not share its name with a type or method in scope. C++
   forbids `PageCache PageCache;`, though clang accepts it without a word. Rename
   one of them: `BlockState State`, `ConstructorFunction Constructor`.
@@ -176,7 +184,7 @@ widgets[index] = widget;
   one.
 
 ```cpp
-CpuPages& cpu = GetCurrentCpuPages();
+CPUPages& cpu = GetCurrentCPUPages();
 SpinlockGuard guard(cpu.Lock);
 UInt32 zone = IndexOf(page->Zone);
 
@@ -334,6 +342,12 @@ every host test build define.
   `TypeTraits.hpp` stand in for it.
 - The kernel runs no global constructors; the linker script checks that
   `.init_array` is empty. Global kernel objects must be constant-initialized.
+- A global object that other code uses is declared `extern` in a header and used
+  directly: `KernelHeap.Allocate(bytes)`. Don't add a getter that only returns
+  it (`GetKernelHeap()`) or free functions that only forward to it
+  (`AllocateMemory()`). The exception is an object other code may read but not
+  change: keep it file-local, with a getter that returns a `const` reference
+  (`GetSystemClock()`).
 - Fallible operations return `Result<ValueType, ErrorType>`. Broken invariants
   `Panic`.
 - Mark functions whose result must not be ignored `[[nodiscard]]`, getters
@@ -345,7 +359,20 @@ every host test build define.
 
 ## Documentation
 
-- Doxygen `/** ... */` blocks, never `///`.
+- Doxygen `/** ... */` blocks, never `///`. The opening and closing lines stand
+  alone, even when the text is a single line:
+
+  ```cpp
+  /**
+   * @brief A page fault, as the arch code decoded it.
+   */
+  ```
+
+  not
+
+  ```cpp
+  /** @brief A page fault, as the arch code decoded it. */
+  ```
 - Tag order: `@brief`, `@details`, then `@tparam` / `@param` / `@return`. File
   headers use `@file`, `@brief`, `@author`, `@copyright`.
 - No blank lines between tags. Continuation lines line up after the tag text;
@@ -355,11 +382,47 @@ every host test build define.
   * @param informationAddress The physical address of the Multiboot2 boot
   *                           information.
   ```
+- Text that would take more than three lines that way starts on the line after
+  its tag instead, indented two spaces past the `@`. Every other tag in that
+  comment block then does the same, file headers included, unless its text fits
+  on the tag's line. Separate paragraphs with a blank ` *` line:
+
+  ```cpp
+  /**
+   * @brief Allocates a block of memory.
+   * @details
+   *   The general way to get memory whose size is known only at run time. The
+   *   block stays allocated until it is passed to @ref Free. It is contiguous
+   *   in physical memory as well as in virtual memory, and its contents are
+   *   undefined: initialize it before reading it.
+   *
+   *   The largest possible block is 4 MiB.
+   * @param bytes
+   *   The number of bytes needed. A request for 0 bytes still returns a block,
+   *   which must be freed like any other.
+   * @return The first byte of the block, or `nullptr` if out of memory.
+   */
+  ```
 - Anything longer than the brief goes in an explicit `@details`, never as bare
   prose after a blank line.
-- Code in doc text is in backticks: entity names, parameter names when they mean
-  the parameter, C++ values (`true`, `nullptr`), instructions and registers,
-  file paths. The `@file` path and the name right after `@param` are not.
+- Write for a reader who doesn't know other systems. Say what a thing does, not
+  which function elsewhere it resembles ("the kernel's `kmalloc`"). For a
+  function other code calls, cover what a caller needs: who owns the result, its
+  limits, edge cases such as 0 or `nullptr`, and what panics.
+- Name our own classes, functions, members, enum values, variables and macros in
+  doc text with `@ref`, without `()`: `@ref HandleInterrupt`, not
+  `` `HandleInterrupt()` ``. Qualify a name as far as Doxygen needs to find it:
+  - A file header is outside every namespace: `@ref Kernel::PageAllocator`.
+  - A value of an `enum class` needs its enum: `@ref MemoryZone::Dma`.
+  - Never `@ref` a name through `Arch::`; Doxygen can't link it. Portable code
+    says it in words ("the arch mapping area"). Code for one architecture names
+    it: `@ref Kernel::Arch::x86::InitializeCPU`.
+  - Don't put a `:` right after the name; Doxygen reads it as part of the name.
+- Other code in doc text is in backticks: parameter names when they mean the
+  parameter, C++ values (`true`, `nullptr`), expressions (`2^order`,
+  `zone.Lock`), standard library names, instructions and registers, assembly
+  labels, file paths. The `@file` path and the name right after `@param` are
+  not.
 - Document declarations in headers. A `.cpp` documents only its own file-local
   code. `TEST` cases get no doc block.
 - Comments inside code use `//`, in full sentences that end with a period. They
@@ -385,10 +448,10 @@ every host test build define.
 
 ## Tests
 
-- Host tests live in `Source/System/Kernel/Tests/`: `Framework/` for the test
+- Host tests live in `Source/System/Kernel/Testing/`: `Framework/` for the test
   framework, `Host/` for the tests, and `Host/Fakes/` for host versions of
   architecture code.
-- Tests include through the kernel's root: `<Tests/Framework/Test.hpp>`.
+- Tests include through the kernel's root: `<Testing/Framework/Test.hpp>`.
 - A test is `TEST(DescriptiveName) { ... }`. Checks are made with `Expect(...)`
   (records a failure and carries on), `Assert(...)` (records a failure and ends
   the test) and `ExpectPanic(...)`.

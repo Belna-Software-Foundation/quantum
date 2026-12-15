@@ -1,6 +1,7 @@
 /**
  * @file System/Kernel/Memory/PageAllocator.cpp
- * @brief The physical page allocator: a buddy allocator per memory zone.
+ * @brief Implements the physical page allocator: a buddy allocator per memory
+ *        zone.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -25,7 +26,8 @@ namespace Kernel {
      * @brief The fraction of a zone's managed pages kept as its fallback
      *        reserve.
      * @details A zone used as a fallback keeps 1/16 of its pages for its own
-     *          requests, so `Normal` allocations cannot drain the `Dma` zone.
+     *          requests, so @ref MemoryZone::Normal allocations cannot drain
+     *          the @ref MemoryZone::Dma zone.
      */
     constexpr Size FallbackReserveDivisor = 16;
 
@@ -112,12 +114,18 @@ namespace Kernel {
       return region.Base + (region.Length < room ? region.Length : room);
     }
 
-    /** @brief A half-open range of frames. */
+    /**
+     * @brief A half-open range of frames.
+     */
     struct FrameRange {
-        /** @brief The range's first frame. */
+        /**
+         * @brief The range's first frame.
+         */
         PageFrameNumber Start;
 
-        /** @brief One past the range's last frame. */
+        /**
+         * @brief One past the range's last frame.
+         */
         PageFrameNumber End;
     };
 
@@ -164,7 +172,7 @@ namespace Kernel {
 
         /**
          * @brief Returns a range, in ascending order.
-         * @param index The range's index; must be below `GetCount()`.
+         * @param index The range's index; must be below @ref GetCount.
          * @return The range.
          */
         [[nodiscard]] const FrameRange& operator[](Size index) const {
@@ -178,10 +186,14 @@ namespace Kernel {
          */
         static constexpr Size Capacity = BootMemoryMap::MaximumRegions + 2;
 
-        /** @brief The ranges, sorted by `Start`. */
+        /**
+         * @brief The ranges, sorted by @ref FrameRange::Start.
+         */
         FrameRange Ranges[Capacity];
 
-        /** @brief The number of ranges in use. */
+        /**
+         * @brief The number of ranges in use.
+         */
         Size Count = 0;
 
         /**
@@ -244,8 +256,8 @@ namespace Kernel {
 
     /**
      * @brief Finds `frameCount` free, direct-mapped frames for the page frame
-     *        database, preferring memory above the `Dma` zone so it stays free
-     *        for devices.
+     *        database, preferring memory above the @ref MemoryZone::Dma zone so
+     *        it stays free for devices.
      * @details Panics if no uncovered usable range is large enough.
      * @param usable The usable frame ranges.
      * @param excluded The frame ranges that must not be used.

@@ -1,14 +1,13 @@
 /**
  * @file System/Kernel/Memory/PageFault.cpp
- * @brief The portable part of page fault handling.
+ * @brief Implements the portable part of page fault handling.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Arch.hpp>
 #include <Console.hpp>
-#include <Memory/MemoryManager.hpp>
+#include <Memory/Memory.hpp>
 #include <Memory/PageFault.hpp>
 
 namespace Kernel {
@@ -18,38 +17,37 @@ namespace Kernel {
      * @param fault The fault.
      */
     void ReportAccess(const PageFault& fault) {
-      Arch::WriteSerial("Page fault: ");
-      Arch::WriteSerial(fault.UserMode ? "user " : "kernel ");
+      const char* access = "read from";
 
       if (fault.InstructionFetch) {
-        Arch::WriteSerial("instruction fetch from ");
+        access = "instruction fetch from";
       } else if (fault.Write) {
-        Arch::WriteSerial("write to ");
-      } else {
-        Arch::WriteSerial("read from ");
+        access = "write to";
       }
 
-      WriteHex(fault.Address.GetValue());
-      Arch::WriteSerial(
-        fault.ProtectionViolation
-          ? " (protection violation)"
-          : " (page not mapped)"
+      PrintLine(
+        "Page fault: %s %s %p (%s) at %p",
+        fault.UserMode ? "user" : "kernel",
+        access,
+        fault.Address.ToPointer<void>(),
+        fault.ProtectionViolation ? "protection violation" : "page not mapped",
+        fault.InstructionAddress.ToPointer<void>()
       );
-      Arch::WriteSerial(" at ");
-      WriteHex(fault.InstructionAddress.GetValue());
-      Arch::WriteSerial("\n");
     }
 
     /**
      * @brief Writes which range of the mapping area an address belongs to.
+     * @param position Where the address is relative to the range, such as
+     *                 `"in"`.
      * @param address The description of the address.
      */
-    void ReportRange(const AreaAddress& address) {
-      Arch::WriteSerial(" the ");
-      WriteDecimal(address.RangePageCount);
-      Arch::WriteSerial("-page range at ");
-      WriteHex(address.RangeStart.GetValue());
-      Arch::WriteSerial(".\n");
+    void ReportRange(const char* position, const AreaAddress& address) {
+      PrintLine(
+        "  The address is %s the %zu-page range at %p.",
+        position,
+        address.RangePageCount,
+        address.RangeStart.ToPointer<void>()
+      );
     }
 
     /**
@@ -58,25 +56,23 @@ namespace Kernel {
      * @param address The address.
      */
     void ReportAddress(VirtualAddress address) {
-      AreaAddress area = GetKernelVirtualMemory().DescribeAddress(address);
+      AreaAddress area = KernelVirtualMemory.DescribeAddress(address);
 
       if (address < VirtualAddress(PageSize)) {
-        Arch::WriteSerial("  The address is in page 0: a null pointer?\n");
+        PrintLine("  The address is in page 0: a null pointer?");
       } else if (area.Kind == AreaAddressKind::GuardPage) {
-        Arch::WriteSerial("  The address is the guard page after");
-        ReportRange(area);
+        ReportRange("the guard page after", area);
       } else if (area.Kind == AreaAddressKind::Mapped) {
-        Arch::WriteSerial("  The address is in");
-        ReportRange(area);
+        ReportRange("in", area);
       } else if (area.Kind == AreaAddressKind::Unused) {
-        Arch::WriteSerial(
-          "  The address is in an unused part of the mapping area.\n"
-        );
+        PrintLine("  The address is in an unused part of the mapping area.");
       }
     }
   }
 
   bool HandlePageFault(const PageFault& fault) {
+    // Nothing can resolve a fault yet, so the kernel can't continue.
+    BeginEmergencyOutput();
     ReportAccess(fault);
     ReportAddress(fault.Address);
 

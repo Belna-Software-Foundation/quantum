@@ -1,13 +1,15 @@
 /**
  * @file System/Boot/Multiboot2/Multiboot2Header.asm
  * @brief The Multiboot2 header that lets GRUB load the kernel.
- * @details Multiboot2 header (Multiboot2 specification, section 3.1). GRUB
- *          enters the kernel in 32-bit protected mode. The linker script places
- *          `.multiboot2` first so the header lands within the first 32 KiB of
- *          the image. It has no instructions, so it needs no `.intel_syntax`.
+ * @details
+ *   Multiboot2 header (Multiboot2 specification, section 3.1). GRUB enters the
+ *   kernel in 32-bit protected mode. The linker script places `.multiboot2`
+ *   first so the header lands within the first 32 KiB of the image. It has no
+ *   instructions, so it needs no `.intel_syntax`.
  * @author Brandon Belna (bbelna@aol.com)
- * @copyright Copyright 2026 Belna Software Foundation.
- *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ * @copyright
+ *   Copyright 2026 Belna Software Foundation.
+ *   Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
 .set HeaderMagic, 0xE85250D6

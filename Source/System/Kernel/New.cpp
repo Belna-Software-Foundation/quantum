@@ -1,9 +1,10 @@
 /**
  * @file System/Kernel/New.cpp
- * @brief The kernel's `operator new` and `operator delete`, on the kernel heap.
+ * @brief Implements the kernel's `operator new` and `operator delete`, on the
+ *        kernel heap.
  * @details Kernel-only: the host tests use the host's. Without exceptions,
  *          running out of memory panics; code that can cope with failure calls
- *          `AllocateMemory` instead.
+ *          @ref Kernel::Heap::Allocate on @ref Kernel::KernelHeap instead.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -20,7 +21,7 @@
  * @return The allocated memory; never `nullptr`.
  */
 void* operator new(Size bytes) {
-  void* memory = Kernel::AllocateMemory(bytes);
+  void* memory = Kernel::KernelHeap.Allocate(bytes);
 
   if (memory == nullptr) {
     Kernel::Panic("operator new: out of memory");
@@ -44,7 +45,7 @@ void* operator new[](Size bytes) {
  * @param memory The memory to free.
  */
 void operator delete(void* memory) noexcept {
-  Kernel::FreeMemory(memory);
+  Kernel::KernelHeap.Free(memory);
 }
 
 /**
@@ -52,7 +53,7 @@ void operator delete(void* memory) noexcept {
  * @param memory The memory to free.
  */
 void operator delete[](void* memory) noexcept {
-  Kernel::FreeMemory(memory);
+  Kernel::KernelHeap.Free(memory);
 }
 
 /**
@@ -60,7 +61,7 @@ void operator delete[](void* memory) noexcept {
  * @param memory The memory to free.
  */
 void operator delete(void* memory, Size) noexcept {
-  Kernel::FreeMemory(memory);
+  Kernel::KernelHeap.Free(memory);
 }
 
 /**
@@ -68,5 +69,5 @@ void operator delete(void* memory, Size) noexcept {
  * @param memory The memory to free.
  */
 void operator delete[](void* memory, Size) noexcept {
-  Kernel::FreeMemory(memory);
+  Kernel::KernelHeap.Free(memory);
 }

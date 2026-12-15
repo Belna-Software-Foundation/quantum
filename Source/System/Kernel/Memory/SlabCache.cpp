@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Memory/SlabCache.cpp
- * @brief Bonwick-style slab allocator for equally sized objects, with per-CPU
- *        magazines and a depot.
+ * @brief Implements the slab cache, which allocates objects of one size and
+ *        keeps freed ones ready for reuse.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -16,7 +16,9 @@
 
 namespace Kernel {
   namespace {
-    /** @brief Slabs are at most `2^3` = 8 pages. */
+    /**
+     * @brief Slabs are at most `2^3` = 8 pages.
+     */
     constexpr UInt32 MaximumSlabOrder = 3;
 
     /**
@@ -27,7 +29,7 @@ namespace Kernel {
 
     /**
      * @brief A slab should waste at most `1/WasteDivisor` of its bytes (and
-     *        hold at least `MinimumObjectsPerSlab` objects).
+     *        hold at least @ref MinimumObjectsPerSlab objects).
      */
     constexpr Size WasteDivisor = 8;
 
@@ -37,10 +39,14 @@ namespace Kernel {
      */
     constexpr Size MaximumEmptySlabs = 1;
 
-    /** @brief Written over free objects in debug builds. */
+    /**
+     * @brief Written over free objects in debug builds.
+     */
     constexpr UInt8 PoisonByte = 0x6B;
 
-    /** @brief Bits in one word of a slab's allocated-object bitmap. */
+    /**
+     * @brief Bits in one word of a slab's allocated-object bitmap.
+     */
     constexpr Size BitsPerWord = 32;
 
     /**
@@ -86,7 +92,7 @@ namespace Kernel {
       ObjectSize = options.ObjectSize;
       Constructor = options.Constructor;
       MagazineCache = options.Magazines;
-      this->Pages = &pageCache;
+      Pages = &pageCache;
 
       // A free object holds the free-list link. With a constructor it goes
       // just past the object, so it never overwrites constructed state.
@@ -141,7 +147,7 @@ namespace Kernel {
     void* object = nullptr;
 
     if (MagazineCache != nullptr) {
-      CpuMagazines& cpu = GetCurrentCpuMagazines();
+      CPUMagazines& cpu = GetCurrentCPUMagazines();
       SpinlockGuard guard(cpu.Lock);
 
       object = TakeFromMagazines(cpu);
@@ -171,7 +177,7 @@ namespace Kernel {
       Increment(Counters.Frees);
 
       if (MagazineCache != nullptr) {
-        CpuMagazines& cpu = GetCurrentCpuMagazines();
+        CPUMagazines& cpu = GetCurrentCPUMagazines();
         SpinlockGuard guard(cpu.Lock);
 
         if (PutInMagazines(cpu, object)) {
@@ -189,7 +195,7 @@ namespace Kernel {
     Size slabsBefore = GetSlabCount();
 
     // Collect every magazine, then hand their objects back to the slabs.
-    for (CpuMagazines& cpu : Cpus) {
+    for (CPUMagazines& cpu : CPUs) {
       Magazine* loaded;
       Magazine* previous;
 
@@ -255,7 +261,7 @@ namespace Kernel {
   Size SlabCache::GetMagazineObjectCount() const {
     Size total = 0;
 
-    for (const CpuMagazines& cpu : Cpus) {
+    for (const CPUMagazines& cpu : CPUs) {
       SpinlockGuard guard(cpu.Lock);
 
       const Magazine* magazines[] = {cpu.Loaded, cpu.Previous};
@@ -357,7 +363,7 @@ namespace Kernel {
       }
     };
 
-    for (const CpuMagazines& cpu : Cpus) {
+    for (const CPUMagazines& cpu : CPUs) {
       SpinlockGuard guard(cpu.Lock);
 
       const Magazine* magazines[] = {cpu.Loaded, cpu.Previous};
@@ -645,12 +651,12 @@ namespace Kernel {
     --list.Count;
   }
 
-  SlabCache::CpuMagazines& SlabCache::GetCurrentCpuMagazines() {
-    // See PageCache::GetCurrentCpuPages about preemption.
-    return Cpus[Arch::GetCurrentCpu().Index];
+  SlabCache::CPUMagazines& SlabCache::GetCurrentCPUMagazines() {
+    // See PageCache::GetCurrentCPUPages about preemption.
+    return CPUs[Arch::GetCurrentCPU().Index];
   }
 
-  void* SlabCache::TakeFromMagazines(CpuMagazines& cpu) {
+  void* SlabCache::TakeFromMagazines(CPUMagazines& cpu) {
     if (cpu.Loaded == nullptr || cpu.Loaded->Count == 0) {
       if (cpu.Previous != nullptr && cpu.Previous->Count > 0) {
         Magazine* swap = cpu.Loaded;
@@ -683,7 +689,7 @@ namespace Kernel {
     return cpu.Loaded->Objects[--cpu.Loaded->Count];
   }
 
-  bool SlabCache::PutInMagazines(CpuMagazines& cpu, void* object) {
+  bool SlabCache::PutInMagazines(CPUMagazines& cpu, void* object) {
     if (cpu.Loaded == nullptr || cpu.Loaded->Count == MagazineCapacity) {
       if (cpu.Previous != nullptr && cpu.Previous->Count < MagazineCapacity) {
         Magazine* swap = cpu.Loaded;

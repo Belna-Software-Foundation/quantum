@@ -21,9 +21,9 @@ target_link_libraries(KernelMemory PUBLIC KernelOptions)
 # is valid on every x86 subarch.
 if(ArchitectureFamily STREQUAL x86)
   set(ArchSources
-    Arch/x86/Cpu.cpp
-    Arch/x86/CurrentCpu.cpp
-    Arch/x86/InterruptController.cpp
+    Arch/x86/CPU.cpp
+    Arch/x86/CurrentCPU.cpp
+    Arch/x86/Interrupts.cpp
     Arch/x86/Serial.cpp
     Arch/x86/Timer.cpp
   )
@@ -31,13 +31,13 @@ endif()
 
 if(Architecture STREQUAL i586)
   list(APPEND ArchSources
-    Arch/x86/i586/Cpu.cpp
+    Arch/x86/i586/CPU.cpp
     Arch/x86/i586/DescriptorTables.asm
     Arch/x86/i586/DescriptorTables.cpp
     Arch/x86/i586/Exceptions.cpp
     Arch/x86/i586/Interrupts.asm
     Arch/x86/i586/Interrupts.cpp
-    Arch/x86/i586/Memory/KernelMappings.cpp
+    Arch/x86/i586/Memory/MappingArea.cpp
     Arch/x86/i586/Memory/PageDirectory.cpp
     Arch/x86/i586/Memory/PhysicalMemory.cpp
   )
@@ -50,9 +50,10 @@ add_library(
   Console.cpp
   Interrupts/InterruptDispatcher.cpp
   Interrupts/Interrupts.cpp
-  Memory/MemoryManager.cpp
+  Memory/Memory.cpp
   Memory/PageFault.cpp
   New.cpp
+  OutputBuffer.cpp
   Panic.cpp
   Sync/Spinlock.cpp
   Time/Clock.cpp

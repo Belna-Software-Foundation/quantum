@@ -1,13 +1,16 @@
 /**
  * @file System/Kernel/Arch/x86/i586/Memory/PageDirectory.hpp
- * @brief i586 page table entries and the kernel's page directory.
- * @details i586 pages with two levels and 32-bit entries, without PAE: a page
- *          directory of 1024 entries, each mapping 4 MiB either with one large
- *          page or through a page table of 1024 entries of 4 KiB pages.
- *          i586-internal.
+ * @brief
+ *   Defines i586 page table entries and declares access to the kernel's page
+ *   directory.
+ * @details
+ *   i586 pages with two levels and 32-bit entries, without PAE: a page
+ *   directory of 1024 entries, each mapping 4 MiB either with one large page or
+ *   through a page table of 1024 entries of 4 KiB pages. i586-internal.
  * @author Brandon Belna (bbelna@aol.com)
- * @copyright Copyright 2026 Belna Software Foundation.
- *            Licensed under GNU GPL v2. See LICENSE.md for details.
+ * @copyright
+ *   Copyright 2026 Belna Software Foundation.
+ *   Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
 #pragma once
@@ -16,28 +19,44 @@
 #include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
-  /** @brief An entry of a page directory or of a page table. */
+  /**
+   * @brief An entry of a page directory or of a page table.
+   */
   using PageTableEntry = UInt32;
 
-  /** @brief The number of entries in a page directory or a page table. */
+  /**
+   * @brief The number of entries in a page directory or a page table.
+   */
   inline constexpr Size EntriesPerTable = 1024;
 
-  /** @brief log2 of `LargePageSize`. */
+  /**
+   * @brief log2 of @ref LargePageSize.
+   */
   inline constexpr Size LargePageShift = 22;
 
-  /** @brief The size of the memory one page directory entry maps (4 MiB). */
+  /**
+   * @brief The size of the memory one page directory entry maps (4 MiB).
+   */
   inline constexpr Size LargePageSize = Size(1) << LargePageShift;
 
-  /** @brief The entry maps something. */
+  /**
+   * @brief The entry maps something.
+   */
   inline constexpr PageTableEntry PagePresent = 1 << 0;
 
-  /** @brief Writes are allowed. */
+  /**
+   * @brief Writes are allowed.
+   */
   inline constexpr PageTableEntry PageWritable = 1 << 1;
 
-  /** @brief Writes go straight to memory. */
+  /**
+   * @brief Writes go straight to memory.
+   */
   inline constexpr PageTableEntry PageWriteThrough = 1 << 3;
 
-  /** @brief The processor does not cache the memory. */
+  /**
+   * @brief The processor does not cache the memory.
+   */
   inline constexpr PageTableEntry PageCacheDisabled = 1 << 4;
 
   /**
@@ -46,7 +65,9 @@ namespace Kernel::Arch::x86 {
    */
   inline constexpr PageTableEntry PageLarge = 1 << 7;
 
-  /** @brief The bits of an entry that hold a page-aligned physical address. */
+  /**
+   * @brief The bits of an entry that hold a page-aligned physical address.
+   */
   inline constexpr PageTableEntry PageAddressMask =
     ~PageTableEntry(PageSize - 1);
 
@@ -70,7 +91,7 @@ namespace Kernel::Arch::x86 {
 
   /**
    * @brief Returns the kernel's page directory.
-   * @details Empty until `PhysicalMemory::InitializeDirectMap()` fills it and
+   * @details Empty until @ref PhysicalMemory::InitializeDirectMap fills it and
    *          makes it current.
    * @return Its first entry.
    */

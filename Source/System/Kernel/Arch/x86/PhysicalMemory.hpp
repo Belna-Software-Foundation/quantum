@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Arch/x86/PhysicalMemory.hpp
- * @brief The kernel's direct map of physical memory.
+ * @brief Declares the kernel's direct map of physical memory.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -12,7 +12,7 @@
 
 namespace Kernel::Arch::x86 {
   /**
-   * @brief The direct map: physical memory below `GetDirectMapEnd()` is also
+   * @brief The direct map: physical memory below @ref GetDirectMapEnd is also
    *        mapped at a fixed virtual offset, so the kernel can reach those
    *        frames without mapping them.
    * @details Frames above it are HighMem.
@@ -20,19 +20,21 @@ namespace Kernel::Arch::x86 {
   class PhysicalMemory {
     public:
       /**
-       * @brief Replaces the boot page tables with the kernel's own, which map
-       *        the whole direct map.
-       * @details Maps every frame below `GetDirectMapEnd()`, whether or not
-       *          memory exists there, and drops the boot identity map of low
-       *          memory. Until this runs, only the first 16 MiB are mapped.
-       *          Call once, first thing in `Main`.
+       * @brief
+       *   Replaces the boot page tables with the kernel's own, which map the
+       *   whole direct map.
+       * @details
+       *   Maps every frame below @ref GetDirectMapEnd, whether or not memory
+       *   exists there, and drops the boot identity map of low memory. Until
+       *   this runs, only the first 16 MiB are mapped. Call once, first thing
+       *   in @ref Main.
        */
       static void InitializeDirectMap();
 
       /**
        * @brief Converts a physical address to its corresponding virtual
        *        address in the kernel's direct map region.
-       * @details Only valid below `GetDirectMapEnd()`.
+       * @details Only valid below @ref GetDirectMapEnd.
        * @param address The physical address to convert.
        * @return The virtual address corresponding to the given physical
        *         address.
