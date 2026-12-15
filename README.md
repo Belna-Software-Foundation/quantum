@@ -4,6 +4,150 @@ Quantum is a BeOS-inspired operating system written in C++.
 Media-first, capability-based, and built clean-slate with no Linux or BSD
 baggage.
 
+It is at an early stage. Today it is a kernel for 32-bit x86 (Pentium and
+later) that boots through GRUB, sets up memory management, interrupts and a
+clock, reports what it found over the serial port, and halts.
+
+## Requirements
+
+Quantum is built on Linux with Clang; no separate cross compiler is needed. On
+Ubuntu or Debian, install everything with:
+
+```sh
+sudo apt install clang lld llvm cmake ninja-build \
+  grub-pc-bin grub2-common xorriso mtools \
+  qemu-system-x86 \
+  g++-multilib libclang-rt-dev
+```
+
+| Packages | Needed for |
+|---|---|
+| `clang`, `lld`, `llvm`, `cmake`, `ninja-build` | Building the kernel |
+| `grub-pc-bin`, `grub2-common`, `xorriso`, `mtools` | Making the bootable ISO |
+| `qemu-system-x86` | Running it |
+| `g++-multilib`, `libclang-rt-dev` | Building the tests, including for 32-bit |
+
+CMake must be 3.28 or newer. Quantum is developed with Clang 21 on Ubuntu
+26.04; older versions of Clang are untested.
+
+## Building
+
+```sh
+Scripts/Build.sh
+```
+
+This builds the `i586-Debug` preset and writes a bootable image to
+`Build/i586-Debug/Quantum.iso`. Other common uses:
+
+```sh
+Scripts/Build.sh i586-Release    # the optimized build
+Scripts/Build.sh --all           # both presets
+Scripts/Build.sh --clean         # delete the preset's build and start over
+```
+
+Debug builds include extra checks, such as detecting memory that is freed
+twice, and test parts of the kernel during boot.
+
+The script is a thin wrapper around CMake presets, so this works too:
+
+```sh
+cmake --preset i586-Debug
+cmake --build --preset i586-Debug
+```
+
+## Running
+
+```sh
+Scripts/Run.sh
+```
+
+This builds `i586-Debug` and boots it in QEMU. The kernel writes to the serial
+port, which is connected to your terminal; the QEMU window shows only GRUB. A
+successful boot looks like this, with slightly different numbers:
+
+```text
+Quantum
+Memory: Dma 15252 KiB free of 15252 KiB
+Memory: Normal 113508 KiB free of 113792 KiB
+Memory: HighMem 0 KiB free of 0 KiB
+Memory: mapping area 258048 KiB free
+Clock: 1000 Hz, 12 ms since the timer started
+Interrupts: 13 timer, 0 unhandled
+```
+
+The kernel then halts, but QEMU stays open. Close its window or press Ctrl-C in
+the terminal to stop it.
+
+```sh
+Scripts/Run.sh i586-Release      # boot the optimized build
+Scripts/Run.sh --headless        # no window, for example over SSH
+Scripts/Run.sh -- -m 1G          # pass options after -- to QEMU
+```
+
+### Debugging
+
+Start QEMU halted, waiting for a debugger:
+
+```sh
+Scripts/Run.sh --debug
+```
+
+Then connect GDB (the `gdb` package) from another terminal:
+
+```sh
+gdb Build/i586-Debug/Source/System/Kernel/Kernel.elf \
+  -ex 'target remote :1234' \
+  -ex 'hbreak Main' \
+  -ex 'continue'
+```
+
+The first breakpoint has to be a hardware one (`hbreak`), because the kernel is
+not in memory yet when GDB connects.
+
+## Testing
+
+```sh
+Scripts/Test.sh
+```
+
+The tests build the kernel's portable code, such as the memory allocators, as a
+normal Linux program and run it without an emulator. They run in three
+configurations:
+
+| Configuration | Build | Looks for |
+|---|---|---|
+| `host-64` | 64-bit | Memory errors and undefined behavior |
+| `host-32` | 32-bit, like the kernel | Memory errors and undefined behavior |
+| `host-tsan` | 64-bit | Data races between threads |
+
+To run less than everything, name a configuration, a part of the test names, or
+both:
+
+```sh
+Scripts/Test.sh host-64            # one configuration
+Scripts/Test.sh -- Heap            # only tests with "Heap" in their name
+Scripts/Test.sh host-64 -- Heap
+```
+
+The script exits with an error if anything fails to build or any test fails.
+
+Every script explains its options at the top of its file; `Scripts/Build.sh` and
+`Scripts/Test.sh` also print them with `--help`.
+
+## Finding your way around
+
+| Path | Contents |
+|---|---|
+| `Source/System/Kernel/` | The kernel |
+| `Source/System/Kernel/Arch/` | Code for a specific processor architecture |
+| `Source/System/Kernel/Testing/` | The tests and their framework |
+| `Source/System/Boot/` | GRUB configuration and the bootable ISO |
+| `Scripts/` | Build, run and test scripts |
+| `Docs/CodingStyle.md` | The coding style; read it before changing code |
+
+Before submitting a change, build both presets with `Scripts/Build.sh --all` and
+run `Scripts/Test.sh`.
+
 ---
 
 Copyright 2026 Belna Software Foundation.
