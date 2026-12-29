@@ -24,13 +24,12 @@ namespace Kernel {
     } else {
       Start = start;
       PageCount = pageCount;
-      Used = bitmaps;
-      Ends = bitmaps + words;
+      Used = Bitmap(bitmaps);
+      Ends = Bitmap(bitmaps + words);
       FreePageCount = pageCount;
 
-      for (Size word = 0; word < 2 * words; ++word) {
-        bitmaps[word] = 0;
-      }
+      Used.ClearAll(pageCount);
+      Ends.ClearAll(pageCount);
     }
   }
 
@@ -46,13 +45,10 @@ namespace Kernel {
     } else {
       while (page < PageCount) {
         // Skip words whose pages are all in use.
-        if (
-          page % BitsPerWord == 0 &&
-          Used[page / BitsPerWord] == ~UInt32(0)
-        ) {
-          page += BitsPerWord;
+        if (page % Bitmap::BitsPerWord == 0 && Used.IsWordFull(page)) {
+          page += Bitmap::BitsPerWord;
           run = 0;
-        } else if (IsSet(Used, page)) {
+        } else if (Used.IsSet(page)) {
           ++page;
           run = 0;
         } else if (++run < pageCount) {
@@ -61,10 +57,10 @@ namespace Kernel {
           Size first = page + 1 - pageCount;
 
           for (Size index = first; index <= page; ++index) {
-            Assign(Used, index, true);
+            Used.Set(index);
           }
 
-          Assign(Ends, page, true);
+          Ends.Set(page);
           FreePageCount -= pageCount;
 
           return Result<VirtualAddress>::Success(Start + first * PageSize);
@@ -81,10 +77,10 @@ namespace Kernel {
     Size count = CountRangePages(first);
 
     for (Size index = first; index < first + count; ++index) {
-      Assign(Used, index, false);
+      Used.Clear(index);
     }
 
-    Assign(Ends, first + count - 1, false);
+    Ends.Clear(first + count - 1);
     FreePageCount += count;
 
     return count;
@@ -104,15 +100,15 @@ namespace Kernel {
     } else {
       Size first = Size(address - Start) / PageSize;
 
-      if (!IsSet(Used, first)) {
+      if (!Used.IsSet(first)) {
         return Result<VirtualRange>::Failure(Error::NotFound);
       } else {
         // Walk back to the page after a free page or after another range's
         // end.
         while (
           first > 0 &&
-          IsSet(Used, first - 1) &&
-          !IsSet(Ends, first - 1)
+          Used.IsSet(first - 1) &&
+          !Ends.IsSet(first - 1)
         ) {
           --first;
         }
@@ -142,15 +138,15 @@ namespace Kernel {
     Size freePages = 0;
 
     for (Size page = 0; page < PageCount; ++page) {
-      bool used = IsSet(Used, page);
-      bool end = IsSet(Ends, page);
+      bool used = Used.IsSet(page);
+      bool end = Ends.IsSet(page);
 
       if (end && !used) {
         Panic("VirtualRangeAllocator::Verify: a range ends on a free page");
       } else if (
         used &&
         !end && (
-          page + 1 == PageCount || !IsSet(Used, page + 1)
+          page + 1 == PageCount || !Used.IsSet(page + 1)
         )
       ) {
         Panic("VirtualRangeAllocator::Verify: a range has no end");
@@ -172,8 +168,8 @@ namespace Kernel {
 
       // A range starts after a free page or after the end of another range.
       if (
-        !IsSet(Used, page) || (
-          page > 0 && IsSet(Used, page - 1) && !IsSet(Ends, page - 1)
+        !Used.IsSet(page) || (
+          page > 0 && Used.IsSet(page - 1) && !Ends.IsSet(page - 1)
         )
       ) {
         Panic("VirtualRangeAllocator: the address does not start a range");
@@ -186,26 +182,10 @@ namespace Kernel {
   Size VirtualRangeAllocator::CountRangePages(Size first) const {
     Size last = first;
 
-    while (!IsSet(Ends, last)) {
+    while (!Ends.IsSet(last)) {
       ++last;
     }
 
     return last - first + 1;
-  }
-
-  bool VirtualRangeAllocator::IsSet(const UInt32* bitmap, Size page) {
-    UInt32 bit = UInt32(1) << (page % BitsPerWord);
-
-    return (bitmap[page / BitsPerWord] & bit) != 0;
-  }
-
-  void VirtualRangeAllocator::Assign(UInt32* bitmap, Size page, bool value) {
-    UInt32 bit = UInt32(1) << (page % BitsPerWord);
-
-    if (value) {
-      bitmap[page / BitsPerWord] |= bit;
-    } else {
-      bitmap[page / BitsPerWord] &= ~bit;
-    }
   }
 }

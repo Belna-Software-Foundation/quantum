@@ -6,6 +6,7 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <Arch.hpp>
 #include <Interrupts/InterruptDispatcher.hpp>
 #include <Testing/Framework/Test.hpp>
 
@@ -13,36 +14,37 @@ using namespace Kernel;
 
 namespace {
   /**
-   * @brief A handler that counts its calls in the `int` its context points
-   *        to.
-   * @param context The counter.
+   * @brief A handler that counts its calls.
    */
-  void CountCall(void* context) {
-    ++*static_cast<int*>(context);
-  }
+  class CountingHandler final : public IInterruptHandler {
+    public:
+      /**
+       * @brief The number of interrupts handled.
+       */
+      int Calls = 0;
 
-  /**
-   * @brief A handler that does nothing.
-   * @param context Unused.
-   */
-  void Ignore(void* context) {
-    static_cast<void>(context);
-  }
+      /**
+       * @brief Counts the interrupt.
+       */
+      void HandleInterrupt() override {
+        ++Calls;
+      }
+  };
 }
 
-TEST(InterruptDispatcherCallsTheLinesHandlerWithItsContext) {
+TEST(InterruptDispatcherCallsTheLinesHandler) {
   InterruptDispatcher dispatcher;
-  int timerCalls = 0;
-  int keyboardCalls = 0;
+  CountingHandler timer;
+  CountingHandler keyboard;
 
-  dispatcher.SetHandler(0, CountCall, &timerCalls);
-  dispatcher.SetHandler(1, CountCall, &keyboardCalls);
+  dispatcher.SetHandler(0, timer);
+  dispatcher.SetHandler(1, keyboard);
   dispatcher.Dispatch(0);
   dispatcher.Dispatch(0);
   dispatcher.Dispatch(1);
 
-  Expect(timerCalls == 2);
-  Expect(keyboardCalls == 1);
+  Expect(timer.Calls == 2);
+  Expect(keyboard.Calls == 1);
   Expect(dispatcher.GetHandledCount(0) == 2);
   Expect(dispatcher.GetHandledCount(1) == 1);
   Expect(dispatcher.GetUnhandledCount() == 0);
@@ -60,31 +62,70 @@ TEST(InterruptDispatcherCountsInterruptsWithNoHandler) {
 
 TEST(InterruptDispatcherStopsCallingAClearedHandler) {
   InterruptDispatcher dispatcher;
-  int calls = 0;
+  CountingHandler first;
+  CountingHandler second;
 
-  dispatcher.SetHandler(3, CountCall, &calls);
+  dispatcher.SetHandler(3, first);
   dispatcher.Dispatch(3);
   dispatcher.ClearHandler(3);
   dispatcher.Dispatch(3);
 
-  Expect(calls == 1);
+  Expect(first.Calls == 1);
   Expect(!dispatcher.HasHandler(3));
   Expect(dispatcher.GetUnhandledCount() == 1);
 
-  dispatcher.SetHandler(3, Ignore, nullptr);
+  dispatcher.SetHandler(3, second);
+  dispatcher.Dispatch(3);
 
   Expect(dispatcher.HasHandler(3));
+  Expect(first.Calls == 1);
+  Expect(second.Calls == 1);
+}
+
+TEST(InterruptDispatcherUnmasksALineOnlyWhileItHasAHandler) {
+  InterruptDispatcher dispatcher;
+  CountingHandler handler;
+
+  Arch::KernelInterruptController.Initialize();
+
+  Expect(Arch::KernelInterruptController.IsMasked(6));
+
+  dispatcher.SetHandler(6, handler);
+
+  Expect(!Arch::KernelInterruptController.IsMasked(6));
+  Expect(Arch::KernelInterruptController.IsMasked(5));
+
+  dispatcher.ClearHandler(6);
+
+  Expect(Arch::KernelInterruptController.IsMasked(6));
+}
+
+TEST(InterruptDispatcherLeavesInterruptsAsTheyWere) {
+  InterruptDispatcher dispatcher;
+  CountingHandler handler;
+
+  Arch::EnableInterrupts();
+  dispatcher.SetHandler(4, handler);
+
+  Expect(Arch::AreInterruptsEnabled());
+
+  Arch::DisableInterrupts();
+  dispatcher.ClearHandler(4);
+
+  Expect(!Arch::AreInterruptsEnabled());
+
+  Arch::EnableInterrupts();
 }
 
 TEST(InterruptDispatcherPanicsOnMisuse) {
   InterruptDispatcher dispatcher;
+  CountingHandler handler;
   UInt32 lineCount = InterruptDispatcher::LineCount;
 
-  dispatcher.SetHandler(2, Ignore, nullptr);
+  dispatcher.SetHandler(2, handler);
 
-  ExpectPanic(dispatcher.SetHandler(2, Ignore, nullptr));
-  ExpectPanic(dispatcher.SetHandler(4, nullptr, nullptr));
-  ExpectPanic(dispatcher.SetHandler(lineCount, Ignore, nullptr));
+  ExpectPanic(dispatcher.SetHandler(2, handler));
+  ExpectPanic(dispatcher.SetHandler(lineCount, handler));
   ExpectPanic(dispatcher.ClearHandler(4));
   ExpectPanic(dispatcher.Dispatch(lineCount));
   ExpectPanic(static_cast<void>(dispatcher.HasHandler(lineCount)));

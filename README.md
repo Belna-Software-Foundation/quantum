@@ -67,7 +67,7 @@ successful boot looks like this, with slightly different numbers:
 
 ```text
 Quantum
-Memory: Dma 15252 KiB free of 15252 KiB
+Memory: DMA 15252 KiB free of 15252 KiB
 Memory: Normal 113508 KiB free of 113792 KiB
 Memory: HighMem 0 KiB free of 0 KiB
 Memory: mapping area 258048 KiB free

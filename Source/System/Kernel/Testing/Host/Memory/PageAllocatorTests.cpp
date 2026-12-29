@@ -38,7 +38,7 @@ TEST(PageAllocatorAllocatesAndFreesAPage) {
   Assert(page != nullptr);
   Expect(page->IsAllocated());
   Expect(page->ReferenceCount == 1);
-  Expect(GetFrame(allocator, page) >= DmaZoneEnd);
+  Expect(GetFrame(allocator, page) >= DMAZoneEnd);
   Expect(allocator.GetFreePageCount(MemoryZone::Normal) == freeBefore - 1);
 
   allocator.Verify();
@@ -108,17 +108,17 @@ TEST(PageAllocatorBlocksAreNaturallyAligned) {
   allocator.Verify();
 }
 
-TEST(PageAllocatorDmaRequestsStayBelow16MiB) {
+TEST(PageAllocatorDMARequestsStayBelow16MiB) {
   PageAllocator allocator;
 
   allocator.Initialize(PersonalComputer(64 * MiB));
 
-  while (Page* page = allocator.AllocatePages(0, MemoryZone::Dma)) {
-    Expect(GetFrame(allocator, page) < DmaZoneEnd);
-    Expect(page->Zone == MemoryZone::Dma);
+  while (Page* page = allocator.AllocatePages(0, MemoryZone::DMA)) {
+    Expect(GetFrame(allocator, page) < DMAZoneEnd);
+    Expect(page->Zone == MemoryZone::DMA);
   }
 
-  Expect(allocator.GetFreePageCount(MemoryZone::Dma) == 0);
+  Expect(allocator.GetFreePageCount(MemoryZone::DMA) == 0);
 
   allocator.Verify();
 }
@@ -154,13 +154,13 @@ TEST(PageAllocatorFallsBackToLowerZonesAboveTheirReserve) {
   allocator.Initialize(map);
 
   Size normalReserve = allocator.GetFallbackReserve(MemoryZone::Normal);
-  Size dmaReserve = allocator.GetFallbackReserve(MemoryZone::Dma);
+  Size dmaReserve = allocator.GetFallbackReserve(MemoryZone::DMA);
   std::vector<Page*> pages;
 
   Expect(normalReserve > 0);
   Expect(dmaReserve > 0);
 
-  // HighMem requests drain HighMem, then Normal, then Dma: the zone of
+  // HighMem requests drain HighMem, then Normal, then DMA: the zone of
   // successive pages only ever steps down.
   while (Page* page = allocator.AllocatePages(0, MemoryZone::HighMem)) {
     if (!pages.empty()) {
@@ -172,15 +172,15 @@ TEST(PageAllocatorFallsBackToLowerZonesAboveTheirReserve) {
 
   Expect(allocator.GetFreePageCount(MemoryZone::HighMem) == 0);
   Expect(allocator.GetFreePageCount(MemoryZone::Normal) == normalReserve);
-  Expect(allocator.GetFreePageCount(MemoryZone::Dma) == dmaReserve);
+  Expect(allocator.GetFreePageCount(MemoryZone::DMA) == dmaReserve);
 
   // Requests that name a zone may still use its reserve.
   Page* normal = allocator.AllocatePages(0, MemoryZone::Normal);
-  Page* dma = allocator.AllocatePages(0, MemoryZone::Dma);
+  Page* dma = allocator.AllocatePages(0, MemoryZone::DMA);
 
   Assert(normal != nullptr && dma != nullptr);
   Expect(normal->Zone == MemoryZone::Normal);
-  Expect(dma->Zone == MemoryZone::Dma);
+  Expect(dma->Zone == MemoryZone::DMA);
 
   pages.push_back(normal);
   pages.push_back(dma);
@@ -270,4 +270,13 @@ TEST(PageAllocatorPanicsOnMismatchedOrder) {
 
   allocator.FreePages(block, 2);
   allocator.Verify();
+}
+
+TEST(PageAllocatorOrderIsTheSmallestBlockThatFits) {
+  Expect(PageAllocator::GetOrder(0) == 0);
+  Expect(PageAllocator::GetOrder(1) == 0);
+  Expect(PageAllocator::GetOrder(2) == 1);
+  Expect(PageAllocator::GetOrder(3) == 2);
+  Expect(PageAllocator::GetOrder(1024) == PageAllocator::MaximumOrder);
+  Expect(PageAllocator::GetOrder(1025) == PageAllocator::MaximumOrder + 1);
 }

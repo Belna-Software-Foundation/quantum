@@ -10,19 +10,29 @@
 
 #pragma once
 
-#include <Types.hpp>
-#include <TypeTraits.hpp>
+#include <Base/Types.hpp>
+#include <Base/TypeTraits.hpp>
 
 namespace Kernel {
   /**
    * @brief The bit shift between addresses and frames: log2 of @ref PageSize.
    */
-
   inline constexpr Size PageShift = 12;
+
   /**
    * @brief The size of a page in bytes (4 KiB).
    */
   inline constexpr Size PageSize = Size(1) << PageShift;
+
+  /**
+   * @brief Returns the number of pages needed to hold a number of bytes.
+   * @details Rounds up, and cannot overflow however large `bytes` is.
+   * @param bytes The number of bytes.
+   * @return The number of pages, which is 0 for 0 bytes.
+   */
+  [[nodiscard]] constexpr Size GetPageCount(Size bytes) {
+    return bytes / PageSize + (bytes % PageSize != 0 ? 1 : 0);
+  }
 
   /**
    * @brief Tag type for addresses in the physical address space.

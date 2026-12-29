@@ -21,7 +21,7 @@ target_compile_definitions(
   QUANTUM_ARCH_${ArchitectureUpper}
 )
 
-# Debug builds add the checks in Debug.hpp.
+# Debug builds add the checks in Base/Debug.hpp.
 target_compile_definitions(
   KernelOptions INTERFACE
   $<$<CONFIG:Debug>:QUANTUM_DEBUG>

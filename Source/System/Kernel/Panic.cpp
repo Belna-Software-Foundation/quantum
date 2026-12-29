@@ -7,7 +7,7 @@
  */
 
 #include <Arch.hpp>
-#include <Console.hpp>
+#include <Console/Console.hpp>
 #include <Panic.hpp>
 
 namespace Kernel {

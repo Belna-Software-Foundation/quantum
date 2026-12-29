@@ -31,23 +31,6 @@ namespace Kernel {
     static_assert(
       Heap::SmallestSize << (Heap::SizeClassCount - 1) == Heap::LargestSlabSize
     );
-
-    /**
-     * @brief Finds the smallest page-block order whose block holds a number
-     *        of bytes.
-     * @param bytes The number of bytes.
-     * @return The smallest order whose block holds `bytes`.
-     */
-    UInt32 OrderFor(Size bytes) {
-      Size pages = (bytes + PageSize - 1) / PageSize;
-      UInt32 order = 0;
-
-      while ((Size(1) << order) < pages) {
-        ++order;
-      }
-
-      return order;
-    }
   }
 
   Heap KernelHeap;
@@ -85,7 +68,9 @@ namespace Kernel {
 
       return SizeClasses[index].Allocate();
     } else {
-      UInt32 order = OrderFor(bytes);
+      UInt32 order = PageAllocator::GetOrder(
+        (bytes + PageSize - 1) / PageSize
+      );
 
       if (order > PageAllocator::MaximumOrder) {
         return nullptr;
@@ -101,13 +86,9 @@ namespace Kernel {
           // stray pointer.
           page->Owner = this;
 
-          PageFrameNumber frame = Pages->GetAllocator()
-            .GetDatabase()
-            .GetFrame(*page);
+          PhysicalAddress block = Pages->GetDatabase().GetAddress(*page);
 
-          return Arch::PhysicalMemory::ToVirtual(
-            frame.ToAddress()
-          ).ToPointer<void>();
+          return Arch::PhysicalMemory::ToVirtual(block).ToPointer<void>();
         }
       }
     }
@@ -117,16 +98,15 @@ namespace Kernel {
     if (memory == nullptr) {
       return;
     } else {
-      const PageFrameDatabase& database = Pages->GetAllocator().GetDatabase();
       PhysicalAddress physical = Arch::PhysicalMemory::ToPhysical(
         VirtualAddress::FromPointer(memory)
       );
-      PageFrameNumber frame = PageFrameNumber::Containing(physical);
+      Page* found = Pages->GetDatabase().FindPage(physical);
 
-      if (!database.Contains(frame)) {
+      if (found == nullptr) {
         Panic("Heap::Free: the memory is not in managed memory");
       } else {
-        Page& page = database.GetPage(frame);
+        Page& page = *found;
 
         if (page.Has(Page::Slab)) {
           auto* cache = static_cast<SlabCache*>(page.Owner);

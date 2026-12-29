@@ -2,7 +2,8 @@
  * @file System/Kernel/Arch/x86/i586/Kernel.ld
  * @brief Linker script for the i586 kernel image.
  * @details i586 kernel image: loaded at 1 MiB physical, runs at 3 GiB virtual.
- *          `KernelVirtualBase` must match `Entry.asm` and `Layout.hpp`.
+ *          `KernelVirtualBase` must match `Entry.asm` and
+ *          `Memory/Layout.hpp`.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.

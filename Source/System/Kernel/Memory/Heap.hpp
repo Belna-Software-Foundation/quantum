@@ -9,9 +9,9 @@
 
 #pragma once
 
+#include <Base/Types.hpp>
 #include <Memory/PageCache.hpp>
 #include <Memory/SlabCache.hpp>
-#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -55,7 +55,7 @@ namespace Kernel {
        *   class that fits; larger ones are the smallest page block that fits.
        *   Either way the size is rounded up to a power of two. The largest
        *   possible block is 4 MiB; for more, or when the memory need not be
-       *   physically contiguous, use @ref VirtualMemory::Allocate.
+       *   physically contiguous, use @ref KernelAddressSpace::Allocate.
        * @param bytes
        *   The number of bytes needed. A request for 0 bytes still returns a
        *   block, which must be freed like any other.

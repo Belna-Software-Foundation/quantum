@@ -11,7 +11,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#include <Arch/x86/PhysicalMemory.hpp>
+#include <Arch/x86/Memory/PhysicalMemory.hpp>
 #include <Panic.hpp>
 #include <Testing/Host/Fakes/FakePhysicalMemory.hpp>
 

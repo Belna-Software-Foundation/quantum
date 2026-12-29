@@ -123,7 +123,7 @@ TEST(InitializationNeverHandsOutReservedRegions) {
   allocator.Verify();
 }
 
-TEST(InitializationReservesTheDatabaseAboveDmaWhenItCan) {
+TEST(InitializationReservesTheDatabaseAboveDMAWhenItCan) {
   PageAllocator allocator;
 
   allocator.Initialize(PersonalComputer(64 * MiB));
@@ -133,7 +133,7 @@ TEST(InitializationReservesTheDatabaseAboveDmaWhenItCan) {
 
   DatabaseFrames(allocator, start, end);
 
-  Expect(start >= DmaZoneEnd);
+  Expect(start >= DMAZoneEnd);
   Expect(NoneBetween(AllFrames(allocator), start, end));
 
   allocator.Verify();
@@ -154,10 +154,10 @@ TEST(InitializationOnASmallMachine) {
   Expect(allocator.GetManagedPageCount(MemoryZone::Normal) == 0);
   Expect(allocator.GetManagedPageCount(MemoryZone::HighMem) == 0);
 
-  // With no Normal zone, Normal requests fall back to Dma.
+  // With no Normal zone, Normal requests fall back to DMA.
   Page* page = allocator.AllocatePages(0, MemoryZone::Normal);
 
-  Expect(page != nullptr && page->Zone == MemoryZone::Dma);
+  Expect(page != nullptr && page->Zone == MemoryZone::DMA);
 
   allocator.FreePages(page, 0);
 
@@ -245,13 +245,13 @@ TEST(InitializationSplitsRegionsStraddling16MiB) {
   map.Add(12 * MiB, 8 * MiB, RegionType::Usable);
   allocator.Initialize(map);
 
-  Expect(allocator.GetManagedPageCount(MemoryZone::Dma) > 0);
+  Expect(allocator.GetManagedPageCount(MemoryZone::DMA) > 0);
   Expect(allocator.GetManagedPageCount(MemoryZone::Normal) > 0);
 
   for (PageFrameNumber frame : AllFrames(allocator)) {
     MemoryZone zone = allocator.GetDatabase().GetPage(frame).Zone;
 
-    Expect((frame < DmaZoneEnd) == (zone == MemoryZone::Dma));
+    Expect((frame < DMAZoneEnd) == (zone == MemoryZone::DMA));
   }
 
   allocator.Verify();

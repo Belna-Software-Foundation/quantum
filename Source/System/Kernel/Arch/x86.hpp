@@ -12,8 +12,8 @@
 
 #include <Arch/x86/CPU.hpp>
 #include <Arch/x86/CurrentCPU.hpp>
-#include <Arch/x86/Interrupts.hpp>
-#include <Arch/x86/MappingArea.hpp>
-#include <Arch/x86/PhysicalMemory.hpp>
+#include <Arch/x86/Interrupts/InterruptController.hpp>
+#include <Arch/x86/Memory/PageTable.hpp>
+#include <Arch/x86/Memory/PhysicalMemory.hpp>
 #include <Arch/x86/Serial.hpp>
-#include <Arch/x86/Timer.hpp>
+#include <Arch/x86/Time/Timer.hpp>

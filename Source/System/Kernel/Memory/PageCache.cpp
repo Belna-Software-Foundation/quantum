@@ -7,7 +7,6 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Arch.hpp>
 #include <Memory/PageCache.hpp>
 #include <Panic.hpp>
 #include <Sync/SpinlockGuard.hpp>
@@ -30,10 +29,10 @@ namespace Kernel {
 
   Page* PageCache::AllocatePage(MemoryZone highestZone) {
     {
-      CPUPages& cpu = GetCurrentCPUPages();
+      CPUPages& cpu = CPUs.GetCurrent();
       SpinlockGuard guard(cpu.Lock);
 
-      if (cpu.Counts[IndexOf(highestZone)] == 0) {
+      if (cpu.Stacks[IndexOf(highestZone)].IsEmpty()) {
         Refill(cpu, highestZone);
       }
 
@@ -61,29 +60,29 @@ namespace Kernel {
     } else if (page->Has(Page::Cached)) {
       Panic("PageCache::FreePage: the page is already free (double free?)");
     } else {
-      CPUPages& cpu = GetCurrentCPUPages();
+      CPUPages& cpu = CPUs.GetCurrent();
       SpinlockGuard guard(cpu.Lock);
       UInt32 zone = IndexOf(page->Zone);
 
       Push(cpu, *page);
 
-      if (cpu.Counts[zone] > HighWatermark) {
+      if (cpu.Stacks[zone].GetCount() > HighWatermark) {
         Flush(cpu, zone, BatchSize);
       }
     }
   }
 
   void PageCache::Drain(UInt32 cpu) {
-    CPUPages& pages = CPUs[cpu];
+    CPUPages& pages = CPUs.Get(cpu);
     SpinlockGuard guard(pages.Lock);
 
     for (UInt32 zone = 0; zone < MemoryZoneCount; ++zone) {
-      Flush(pages, zone, pages.Counts[zone]);
+      Flush(pages, zone, pages.Stacks[zone].GetCount());
     }
   }
 
   void PageCache::DrainAll() {
-    for (UInt32 cpu = 0; cpu < MaximumCPUCount; ++cpu) {
+    for (UInt32 cpu = 0; cpu < CPUs.Count; ++cpu) {
       Drain(cpu);
     }
   }
@@ -91,11 +90,12 @@ namespace Kernel {
   Size PageCache::GetCachedPageCount() const {
     Size total = 0;
 
-    for (const CPUPages& cpu : CPUs) {
+    for (UInt32 index = 0; index < CPUs.Count; ++index) {
+      const CPUPages& cpu = CPUs.Get(index);
       SpinlockGuard guard(cpu.Lock);
 
-      for (Size count : cpu.Counts) {
-        total += count;
+      for (const LinkedStack<Page>& stack : cpu.Stacks) {
+        total += stack.GetCount();
       }
     }
 
@@ -103,14 +103,15 @@ namespace Kernel {
   }
 
   void PageCache::Verify() const {
-    for (const CPUPages& cpu : CPUs) {
+    for (UInt32 index = 0; index < CPUs.Count; ++index) {
+      const CPUPages& cpu = CPUs.Get(index);
       SpinlockGuard guard(cpu.Lock);
 
       for (UInt32 zone = 0; zone < MemoryZoneCount; ++zone) {
         Size count = 0;
 
         for (
-          const Page* page = cpu.Stacks[zone];
+          const Page* page = cpu.Stacks[zone].GetFirst();
           page != nullptr;
           page = page->Next
         ) {
@@ -127,18 +128,11 @@ namespace Kernel {
           }
         }
 
-        if (count != cpu.Counts[zone]) {
+        if (count != cpu.Stacks[zone].GetCount()) {
           Panic("PageCache::Verify: cached page count is wrong");
         }
       }
     }
-  }
-
-  PageCache::CPUPages& PageCache::GetCurrentCPUPages() {
-    // Safe while nothing can move this thread to another CPU between reading
-    // the index and taking the lock. Once the scheduler preempts kernel code,
-    // disable preemption around this.
-    return CPUs[Arch::GetCurrentCPU().Index];
   }
 
   void PageCache::Refill(CPUPages& cpu, MemoryZone zone) {
@@ -153,7 +147,7 @@ namespace Kernel {
   void PageCache::Flush(CPUPages& cpu, UInt32 zone, Size count) {
     Page* pages[BatchSize];
 
-    while (count > 0 && cpu.Counts[zone] > 0) {
+    while (count > 0 && !cpu.Stacks[zone].IsEmpty()) {
       Size batch = 0;
 
       while (batch < BatchSize && count > 0) {
@@ -176,20 +170,16 @@ namespace Kernel {
 
     page.Set(Page::Cached);
     page.ReferenceCount = 0;
-    page.Next = cpu.Stacks[zone];
-    cpu.Stacks[zone] = &page;
-    ++cpu.Counts[zone];
+
+    cpu.Stacks[zone].Push(page);
   }
 
   Page* PageCache::Pop(CPUPages& cpu, UInt32 zone) {
-    Page* page = cpu.Stacks[zone];
+    Page* page = cpu.Stacks[zone].Pop();
 
     if (page == nullptr) {
       return nullptr;
     } else {
-      cpu.Stacks[zone] = page->Next;
-      --cpu.Counts[zone];
-      page->Next = nullptr;
       page->Clear(Page::Cached);
       page->ReferenceCount = 1;
 

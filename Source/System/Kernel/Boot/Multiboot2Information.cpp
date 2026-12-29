@@ -7,6 +7,7 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <Base/Utility.hpp>
 #include <Boot/Multiboot2Information.hpp>
 #include <Panic.hpp>
 
@@ -123,7 +124,7 @@ namespace Kernel {
     ValueType ReadAt(const UInt8* bytes) {
       ValueType value;
 
-      __builtin_memcpy(&value, bytes, sizeof(ValueType));
+      CopyMemory(&value, bytes, sizeof(ValueType));
 
       return value;
     }

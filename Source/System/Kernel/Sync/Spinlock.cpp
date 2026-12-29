@@ -7,6 +7,7 @@
  */
 
 #include <Arch.hpp>
+#include <Sync/Atomic.hpp>
 #include <Sync/Spinlock.hpp>
 
 namespace Kernel {
@@ -15,8 +16,8 @@ namespace Kernel {
 
     // Spin on a plain load and only retry the exchange once the lock looks
     // free, so waiters do not keep stealing the cache line from the holder.
-    while (__atomic_exchange_n(&Locked, 1, __ATOMIC_ACQUIRE) != 0) {
-      while (__atomic_load_n(&Locked, __ATOMIC_RELAXED) != 0) {
+    while (AtomicExchange(Locked, 1, MemoryOrder::Acquire) != 0) {
+      while (AtomicLoad(Locked, MemoryOrder::Relaxed) != 0) {
         Arch::SpinWaitHint();
       }
     }
@@ -27,7 +28,7 @@ namespace Kernel {
   void Spinlock::Unlock() {
     bool restore = InterruptsWereEnabled;
 
-    __atomic_store_n(&Locked, 0, __ATOMIC_RELEASE);
+    AtomicStore(Locked, 0, MemoryOrder::Release);
     Arch::RestoreInterrupts(restore);
   }
 }

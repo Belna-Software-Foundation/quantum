@@ -9,13 +9,14 @@
 
 #pragma once
 
+#include <Base/Types.hpp>
 #include <Memory/BootMemoryMap.hpp>
 #include <Memory/MemoryZone.hpp>
 #include <Memory/Page.hpp>
 #include <Memory/PageFrameDatabase.hpp>
 #include <Memory/Types.hpp>
+#include <Structures/LinkedList.hpp>
 #include <Sync/Spinlock.hpp>
-#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -35,6 +36,24 @@ namespace Kernel {
       static constexpr UInt32 MaximumOrder = 10;
 
       /**
+       * @brief Returns the order of the smallest block that holds a number of
+       *        pages.
+       * @param pageCount The number of pages.
+       * @return The smallest order for which `2^order` is at least
+       *         `pageCount`: 0 for 0 or 1 pages. It can be above
+       *         @ref MaximumOrder, which no block has.
+       */
+      [[nodiscard]] static constexpr UInt32 GetOrder(Size pageCount) {
+        UInt32 order = 0;
+
+        while ((Size(1) << order) < pageCount) {
+          ++order;
+        }
+
+        return order;
+      }
+
+      /**
        * @brief
        *   Builds the page frame database and the free lists from the boot
        *   memory map.
@@ -42,7 +61,7 @@ namespace Kernel {
        *   Never hands out the low 1 MiB,
        *   @ref BootMemoryMap::RegionType::Reserved regions, or the database
        *   itself. The database is placed in direct-mapped usable memory,
-       *   preferably above the @ref MemoryZone::Dma zone. Each zone's fallback
+       *   preferably above the @ref MemoryZone::DMA zone. Each zone's fallback
        *   reserve is set to 1/16 of its managed pages. Panics if the map has no
        *   usable memory, if the database does not fit, or if the direct map
        *   does not end on a 4 MiB boundary.
@@ -164,14 +183,10 @@ namespace Kernel {
           PageFrameNumber End;
 
           /**
-           * @brief The head of the free list for each order.
+           * @brief The free blocks of each order, linked through their first
+           *        @ref Page.
            */
-          Page* FreeLists[MaximumOrder + 1] = {};
-
-          /**
-           * @brief The number of blocks on each order's free list.
-           */
-          Size FreeBlockCounts[MaximumOrder + 1] = {};
+          LinkedList<Page> FreeLists[MaximumOrder + 1];
 
           /**
            * @brief The number of pages on all free lists.
@@ -230,7 +245,7 @@ namespace Kernel {
       /**
        * @brief Sets each zone's bounds.
        * @details
-       *   @ref MemoryZone::Dma ends at 16 MiB, @ref MemoryZone::Normal at the
+       *   @ref MemoryZone::DMA ends at 16 MiB, @ref MemoryZone::Normal at the
        *   end of the direct map, and @ref MemoryZone::HighMem at `frameEnd`,
        *   each capped at the ones before. Panics if the direct map does not end
        *   on a 4 MiB boundary.

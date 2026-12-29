@@ -7,6 +7,7 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <Sync/Atomic.hpp>
 #include <Testing/Framework/TestCase.hpp>
 #include <Testing/Framework/TestRunner.hpp>
 
@@ -98,20 +99,20 @@ namespace Kernel::Testing {
       try {
         test.Function();
       } catch (const PanicError& error) {
-        __atomic_add_fetch(&FailedChecks, 1, __ATOMIC_RELAXED);
+        AtomicAdd(FailedChecks, 1, MemoryOrder::Relaxed);
 
         Output("    FAILED: unexpected panic: ");
         Output(error.Message);
         Output("\n");
       }
 #else
-      test.function();
+      test.Function();
 #endif
     }
   }
 
   void ReportFailure(const char* file, int line, const char* expression) {
-    __atomic_add_fetch(&FailedChecks, 1, __ATOMIC_RELAXED);
+    AtomicAdd(FailedChecks, 1, MemoryOrder::Relaxed);
 
     Output("    FAILED: ");
     Output(file);
@@ -138,7 +139,7 @@ namespace Kernel::Testing {
       if (filter != nullptr && !Contains(test.Name, filter)) {
         continue;
       } else {
-        __atomic_store_n(&FailedChecks, 0, __ATOMIC_RELAXED);
+        AtomicStore(FailedChecks, 0, MemoryOrder::Relaxed);
 
         Output("[ RUN  ] ");
         Output(test.Name);
@@ -146,7 +147,7 @@ namespace Kernel::Testing {
 
         RunTest(test);
 
-        bool succeeded = __atomic_load_n(&FailedChecks, __ATOMIC_RELAXED) == 0;
+        bool succeeded = AtomicLoad(FailedChecks, MemoryOrder::Relaxed) == 0;
 
         Output(succeeded ? "[  OK  ] " : "[ FAIL ] ");
         Output(test.Name);

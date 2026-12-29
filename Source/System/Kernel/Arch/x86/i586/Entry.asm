@@ -16,7 +16,7 @@
 
 .intel_syntax noprefix
 
-// KernelVirtualBase must match Kernel.ld and Layout.hpp.
+// KernelVirtualBase must match Kernel.ld and Memory/Layout.hpp.
 .set KernelVirtualBase, 0xC0000000
 
 .set PagePresent, 1 << 0

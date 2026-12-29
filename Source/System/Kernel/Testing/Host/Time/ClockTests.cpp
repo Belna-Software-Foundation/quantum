@@ -6,9 +6,12 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <atomic>
 #include <thread>
 #include <vector>
 
+#include <Arch.hpp>
+#include <Interrupts/InterruptDispatcher.hpp>
 #include <Testing/Framework/Test.hpp>
 #include <Time/Clock.hpp>
 
@@ -59,4 +62,54 @@ TEST(ClockLosesNoTicksFromConcurrentTickers) {
   }
 
   Expect(clock.GetTicks() == UInt64(ThreadCount) * TicksPerThread);
+}
+
+TEST(ClockStartCountsTheTimersInterrupts) {
+  Clock clock;
+  UInt32 line = Arch::Timer::InterruptLine;
+
+  Arch::KernelInterruptController.Initialize();
+  clock.Start();
+
+  Expect(Arch::KernelTimer.GetFrequency() == Clock::TickFrequency);
+  Expect(KernelInterrupts.HasHandler(line));
+  Expect(!Arch::KernelInterruptController.IsMasked(line));
+
+  Arch::KernelInterruptController.HandleInterrupt(line);
+  Arch::KernelInterruptController.HandleInterrupt(line);
+
+  Expect(clock.GetTicks() == 2);
+
+  KernelInterrupts.ClearHandler(line);
+}
+
+TEST(ClockSleepWaitsForEnoughTicks) {
+  Clock clock;
+  std::atomic<bool> done = false;
+  std::thread ticker([&] {
+    while (!done) {
+      clock.Tick();
+      std::this_thread::yield();
+    }
+  });
+  UInt64 before = clock.GetMilliseconds();
+
+  Arch::EnableInterrupts();
+  clock.Sleep(5);
+
+  // A tick may be partly over when the wait starts, so it takes one more.
+  Expect(clock.GetMilliseconds() - before >= 6);
+
+  done = true;
+  ticker.join();
+}
+
+TEST(ClockSleepPanicsWithInterruptsDisabled) {
+  Clock clock;
+
+  Arch::DisableInterrupts();
+
+  ExpectPanic(clock.Sleep(1));
+
+  Arch::EnableInterrupts();
 }

@@ -8,9 +8,9 @@
 
 #include <Arch/x86/CPU.hpp>
 #include <Arch/x86/i586/DescriptorTables.hpp>
-#include <Arch/x86/i586/Exceptions.hpp>
-#include <Debug.hpp>
-#include <Types.hpp>
+#include <Arch/x86/i586/Interrupts/Exceptions.hpp>
+#include <Base/Debug.hpp>
+#include <Base/Types.hpp>
 
 namespace Kernel::Arch::x86 {
   namespace {

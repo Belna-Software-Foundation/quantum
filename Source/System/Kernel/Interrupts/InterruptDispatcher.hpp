@@ -9,44 +9,42 @@
 #pragma once
 
 #include <Arch.hpp>
-#include <Types.hpp>
+#include <Base/Types.hpp>
+#include <Interrupts/IInterruptHandler.hpp>
 
 namespace Kernel {
-  /**
-   * @brief Handles an interrupt.
-   * @details Runs with interrupts disabled; it must be short and must not
-   *          sleep.
-   * @param context The context given with the handler.
-   */
-  using InterruptHandler = void (*)(void* context);
-
   /**
    * @brief
    *   Calls the handler set for each interrupt line, and counts the interrupts.
    * @details
-   *   Bookkeeping only: masking lines is the caller's job (see
-   *   @ref SetInterruptHandler). Setting and clearing must not race with
-   *   @ref Dispatch; the kernel does both with interrupts disabled.
+   *   A line is one input of the interrupt controller, which a device raises
+   *   to interrupt the processor. Every line starts masked, meaning the
+   *   controller holds its interrupts back. Setting a handler unmasks the
+   *   line, and clearing the handler masks it again.
+   *
+   *   Setting and clearing happen with interrupts disabled, so they never run
+   *   in the middle of @ref Dispatch on the same processor.
    */
   class InterruptDispatcher {
     public:
       /**
        * @brief The number of lines.
        */
-      static constexpr UInt32 LineCount = Arch::InterruptLineCount;
+      static constexpr UInt32 LineCount = Arch::InterruptController::LineCount;
 
       /**
-       * @brief Sets a line's handler.
-       * @details Panics if the line does not exist or already has one.
+       * @brief Sets a line's handler and unmasks the line.
+       * @details Panics if the line does not exist or already has a handler.
        * @param line The line.
-       * @param handler The handler.
-       * @param context Passed to `handler` on every call.
+       * @param handler
+       *   The handler, which is called for each of the line's interrupts until
+       *   @ref ClearHandler removes it. It must stay alive until then.
        */
-      void SetHandler(UInt32 line, InterruptHandler handler, void* context);
+      void SetHandler(UInt32 line, IInterruptHandler& handler);
 
       /**
-       * @brief Removes a line's handler.
-       * @details Panics if the line does not exist or has none.
+       * @brief Masks a line and removes its handler.
+       * @details Panics if the line does not exist or has no handler.
        * @param line The line.
        */
       void ClearHandler(UInt32 line);
@@ -62,7 +60,8 @@ namespace Kernel {
       /**
        * @brief Handles an interrupt on a line: calls its handler, if it has
        *        one, and counts the interrupt.
-       * @details Panics if the line does not exist.
+       * @details The arch interrupt controller calls this, with interrupts
+       *          disabled. Panics if the line does not exist.
        * @param line The line.
        */
       void Dispatch(UInt32 line);
@@ -89,12 +88,7 @@ namespace Kernel {
           /**
            * @brief The handler, or `nullptr`.
            */
-          InterruptHandler Handler = nullptr;
-
-          /**
-           * @brief The handler's context.
-           */
-          void* Context = nullptr;
+          IInterruptHandler* Handler = nullptr;
 
           /**
            * @brief The interrupts handled.
@@ -125,4 +119,11 @@ namespace Kernel {
        */
       [[nodiscard]] const Line& GetLine(UInt32 line) const;
   };
+
+  /**
+   * @brief The kernel's interrupt handlers.
+   * @details Constant initialized: no constructor runs for globals. Every line
+   *          starts with no handler.
+   */
+  extern InterruptDispatcher KernelInterrupts;
 }

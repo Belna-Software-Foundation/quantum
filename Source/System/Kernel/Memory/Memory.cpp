@@ -8,27 +8,27 @@
  */
 
 #include <Arch.hpp>
-#include <Debug.hpp>
+#include <Base/Debug.hpp>
 #include <Memory/Heap.hpp>
 #include <Memory/Memory.hpp>
 
 namespace Kernel {
   PageAllocator KernelPageAllocator;
   PageCache KernelPageCache;
-  VirtualMemory KernelVirtualMemory;
+  KernelAddressSpace KernelSpace;
 
   void InitializeMemory(const BootMemoryMap& map) {
     KernelPageAllocator.Initialize(map);
     KernelPageCache.Initialize(KernelPageAllocator);
     KernelHeap.Initialize(KernelPageCache);
-    Arch::MappingArea::Initialize(KernelPageAllocator);
-    KernelVirtualMemory.Initialize(KernelPageCache);
+    Arch::KernelPageTable.Initialize(KernelPageAllocator);
+    KernelSpace.Initialize(KernelPageCache);
 
     if constexpr (IsDebugBuild) {
       KernelPageAllocator.Verify();
       KernelPageCache.Verify();
       KernelHeap.Verify();
-      KernelVirtualMemory.Verify();
+      KernelSpace.Verify();
     }
   }
 }

@@ -54,10 +54,12 @@ add_library(
   HostFakes STATIC
   Host/Fakes/CPU.cpp
   Host/Fakes/CurrentCPU.cpp
-  Host/Fakes/MappingArea.cpp
+  Host/Fakes/InterruptController.cpp
+  Host/Fakes/PageTable.cpp
   Host/Fakes/Panic.cpp
   Host/Fakes/PhysicalMemory.cpp
   Host/Fakes/Spinlock.cpp
+  Host/Fakes/Timer.cpp
 )
 target_link_libraries(HostFakes PUBLIC HostOptions)
 
@@ -74,12 +76,14 @@ add_library(
 )
 target_link_libraries(KernelBoot PUBLIC HostOptions HostFakes)
 
-# The console, interrupt dispatch and the clock reach no hardware themselves.
+# The console, the formatter, interrupt dispatch and the clock reach hardware
+# only through the fakes.
 add_library(
   KernelCore STATIC
-  ${KernelDirectory}/Console.cpp
+  ${KernelDirectory}/Console/Console.cpp
+  ${KernelDirectory}/Console/Formatter.cpp
+  ${KernelDirectory}/Console/OutputBuffer.cpp
   ${KernelDirectory}/Interrupts/InterruptDispatcher.cpp
-  ${KernelDirectory}/OutputBuffer.cpp
   ${KernelDirectory}/Time/Clock.cpp
 )
 target_link_libraries(KernelCore PUBLIC HostOptions HostFakes)
@@ -95,19 +99,27 @@ add_executable(
   Host/Arch/CurrentCPUTests.cpp
   Host/Arch/PhysicalMemoryTests.cpp
   Host/Boot/Multiboot2InformationTests.cpp
-  Host/ConsoleTests.cpp
+  Host/Console/ConsoleTests.cpp
+  Host/Console/FormatterTests.cpp
+  Host/Console/OutputBufferTests.cpp
+  Host/CPU/CPULocalTests.cpp
   Host/Framework/TestFrameworkTests.cpp
   Host/Interrupts/InterruptDispatcherTests.cpp
   Host/Memory/HeapTests.cpp
+  Host/Memory/KernelAddressSpaceTests.cpp
   Host/Memory/PageAllocatorInitializationTests.cpp
   Host/Memory/PageAllocatorStressTests.cpp
   Host/Memory/PageAllocatorTests.cpp
   Host/Memory/PageCacheTests.cpp
+  Host/Memory/PageFrameDatabaseTests.cpp
   Host/Memory/SlabCacheTests.cpp
   Host/Memory/TypesTests.cpp
-  Host/Memory/VirtualMemoryTests.cpp
   Host/Memory/VirtualRangeAllocatorTests.cpp
-  Host/OutputBufferTests.cpp
+  Host/Structures/BitmapTests.cpp
+  Host/Structures/LinkedListTests.cpp
+  Host/Structures/LinkedStackTests.cpp
+  Host/Sync/AtomicTests.cpp
+  Host/Sync/InterruptGuardTests.cpp
   Host/Sync/SpinlockTests.cpp
   Host/Time/ClockTests.cpp
 )

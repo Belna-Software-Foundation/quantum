@@ -67,6 +67,28 @@ namespace Kernel {
         return PageFrameNumber(static_cast<UIntPtr>(&page - Pages));
       }
 
+      /**
+       * @brief Returns the physical address of the frame a @ref Page
+       *        describes.
+       * @param page A @ref Page in the database's array.
+       * @return The address of the frame's first byte.
+       */
+      [[nodiscard]] PhysicalAddress GetAddress(const Page& page) const {
+        return GetFrame(page).ToAddress();
+      }
+
+      /**
+       * @brief Finds the @ref Page of the frame a physical address is in.
+       * @param address The address, anywhere in the frame.
+       * @return The frame's @ref Page, or `nullptr` if the database does not
+       *         describe that frame.
+       */
+      [[nodiscard]] Page* FindPage(PhysicalAddress address) const {
+        PageFrameNumber frame = PageFrameNumber::Containing(address);
+
+        return Contains(frame) ? &GetPage(frame) : nullptr;
+      }
+
     private:
       /**
        * @brief The backing array, indexed by frame number.

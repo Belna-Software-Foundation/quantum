@@ -8,10 +8,11 @@
  */
 
 #include <Arch.hpp>
-#include <Debug.hpp>
+#include <Base/Debug.hpp>
+#include <Base/New.hpp>
 #include <Memory/SlabCache.hpp>
-#include <New.hpp>
 #include <Panic.hpp>
+#include <Sync/Atomic.hpp>
 #include <Sync/SpinlockGuard.hpp>
 
 namespace Kernel {
@@ -45,11 +46,6 @@ namespace Kernel {
     constexpr UInt8 PoisonByte = 0x6B;
 
     /**
-     * @brief Bits in one word of a slab's allocated-object bitmap.
-     */
-    constexpr Size BitsPerWord = 32;
-
-    /**
      * @brief Rounds a value up to a multiple of an alignment.
      * @param value The value to round.
      * @param alignment The alignment, a power of two.
@@ -75,7 +71,7 @@ namespace Kernel {
      */
     void Increment(Size& counter) {
       if constexpr (IsDebugBuild) {
-        __atomic_add_fetch(&counter, 1, __ATOMIC_RELAXED);
+        AtomicAdd(counter, 1, MemoryOrder::Relaxed);
       }
     }
   }
@@ -111,7 +107,7 @@ namespace Kernel {
       for (UInt32 order = 0; order <= MaximumSlabOrder; ++order) {
         Size slabBytes = PageSize << order;
         Size bitmapWords = IsDebugBuild
-          ? (slabBytes / Stride + BitsPerWord - 1) / BitsPerWord
+          ? Bitmap::GetWordCount(slabBytes / Stride)
           : 0;
         Size header = RoundUp(
           sizeof(Slab) + bitmapWords * sizeof(UInt32),
@@ -147,7 +143,7 @@ namespace Kernel {
     void* object = nullptr;
 
     if (MagazineCache != nullptr) {
-      CPUMagazines& cpu = GetCurrentCPUMagazines();
+      CPUMagazines& cpu = CPUs.GetCurrent();
       SpinlockGuard guard(cpu.Lock);
 
       object = TakeFromMagazines(cpu);
@@ -177,7 +173,7 @@ namespace Kernel {
       Increment(Counters.Frees);
 
       if (MagazineCache != nullptr) {
-        CPUMagazines& cpu = GetCurrentCPUMagazines();
+        CPUMagazines& cpu = CPUs.GetCurrent();
         SpinlockGuard guard(cpu.Lock);
 
         if (PutInMagazines(cpu, object)) {
@@ -195,7 +191,8 @@ namespace Kernel {
     Size slabsBefore = GetSlabCount();
 
     // Collect every magazine, then hand their objects back to the slabs.
-    for (CPUMagazines& cpu : CPUs) {
+    for (UInt32 index = 0; index < CPUs.Count; ++index) {
+      CPUMagazines& cpu = CPUs.Get(index);
       Magazine* loaded;
       Magazine* previous;
 
@@ -218,10 +215,8 @@ namespace Kernel {
     {
       SpinlockGuard guard(DepotLock);
 
-      full = FullMagazines;
-      empty = EmptyMagazines;
-      FullMagazines = nullptr;
-      EmptyMagazines = nullptr;
+      full = FullMagazines.TakeAll();
+      empty = EmptyMagazines.TakeAll();
     }
 
     Magazine* depotLists[] = {full, empty};
@@ -239,8 +234,8 @@ namespace Kernel {
     {
       SpinlockGuard guard(SlabLock);
 
-      while (SlabLists[Empty].Head != nullptr) {
-        DestroySlab(*SlabLists[Empty].Head);
+      while (!SlabLists[Empty].IsEmpty()) {
+        DestroySlab(*SlabLists[Empty].GetFirst());
       }
     }
 
@@ -254,14 +249,15 @@ namespace Kernel {
   Size SlabCache::GetSlabCount() const {
     SpinlockGuard guard(SlabLock);
 
-    return SlabLists[Empty].Count + SlabLists[Partial].Count +
-           SlabLists[Full].Count;
+    return SlabLists[Empty].GetCount() + SlabLists[Partial].GetCount() +
+           SlabLists[Full].GetCount();
   }
 
   Size SlabCache::GetMagazineObjectCount() const {
     Size total = 0;
 
-    for (const CPUMagazines& cpu : CPUs) {
+    for (UInt32 index = 0; index < CPUs.Count; ++index) {
+      const CPUMagazines& cpu = CPUs.Get(index);
       SpinlockGuard guard(cpu.Lock);
 
       const Magazine* magazines[] = {cpu.Loaded, cpu.Previous};
@@ -274,7 +270,7 @@ namespace Kernel {
     SpinlockGuard guard(DepotLock);
 
     for (
-      const Magazine* magazine = FullMagazines;
+      const Magazine* magazine = FullMagazines.GetFirst();
       magazine != nullptr;
       magazine = magazine->Next
     ) {
@@ -287,13 +283,11 @@ namespace Kernel {
   SlabCache::Statistics SlabCache::GetStatistics() const {
     Statistics copy;
 
-    copy.Allocations =
-      __atomic_load_n(&Counters.Allocations, __ATOMIC_RELAXED);
-    copy.Frees = __atomic_load_n(&Counters.Frees, __ATOMIC_RELAXED);
-    copy.SlabsCreated =
-      __atomic_load_n(&Counters.SlabsCreated, __ATOMIC_RELAXED);
+    copy.Allocations = AtomicLoad(Counters.Allocations, MemoryOrder::Relaxed);
+    copy.Frees = AtomicLoad(Counters.Frees, MemoryOrder::Relaxed);
+    copy.SlabsCreated = AtomicLoad(Counters.SlabsCreated, MemoryOrder::Relaxed);
     copy.SlabsDestroyed =
-      __atomic_load_n(&Counters.SlabsDestroyed, __ATOMIC_RELAXED);
+      AtomicLoad(Counters.SlabsDestroyed, MemoryOrder::Relaxed);
 
     return copy;
   }
@@ -303,11 +297,11 @@ namespace Kernel {
       SpinlockGuard guard(SlabLock);
 
       for (UInt32 state = Empty; state <= Full; ++state) {
-        const SlabList& list = SlabLists[state];
+        const LinkedList<Slab>& list = SlabLists[state];
         Size count = 0;
         const Slab* previous = nullptr;
 
-        for (Slab* slab = list.Head; slab != nullptr; slab = slab->Next) {
+        for (Slab* slab = list.GetFirst(); slab != nullptr; slab = slab->Next) {
           if (slab->Previous != previous) {
             Panic("SlabCache::Verify: broken slab list links");
           } else if (GetState(*slab) != state) {
@@ -325,9 +319,7 @@ namespace Kernel {
               Size index = GetIndexInSlab(*slab, object);
 
               if constexpr (IsDebugBuild) {
-                UInt32 word = AllocatedBitmap(*slab)[index / BitsPerWord];
-
-                if ((word & (UInt32(1) << (index % BitsPerWord))) != 0) {
+                if (AllocatedBitmap(*slab).IsSet(index)) {
                   Panic("SlabCache::Verify: free object is marked allocated");
                 }
               }
@@ -346,7 +338,7 @@ namespace Kernel {
           }
         }
 
-        if (count != list.Count) {
+        if (count != list.GetCount()) {
           Panic("SlabCache::Verify: slab list count is wrong");
         }
       }
@@ -363,7 +355,8 @@ namespace Kernel {
       }
     };
 
-    for (const CPUMagazines& cpu : CPUs) {
+    for (UInt32 index = 0; index < CPUs.Count; ++index) {
+      const CPUMagazines& cpu = CPUs.Get(index);
       SpinlockGuard guard(cpu.Lock);
 
       const Magazine* magazines[] = {cpu.Loaded, cpu.Previous};
@@ -378,7 +371,7 @@ namespace Kernel {
     SpinlockGuard guard(DepotLock);
 
     for (
-      const Magazine* magazine = FullMagazines;
+      const Magazine* magazine = FullMagazines.GetFirst();
       magazine != nullptr;
       magazine = magazine->Next
     ) {
@@ -390,7 +383,7 @@ namespace Kernel {
     }
 
     for (
-      const Magazine* magazine = EmptyMagazines;
+      const Magazine* magazine = EmptyMagazines.GetFirst();
       magazine != nullptr;
       magazine = magazine->Next
     ) {
@@ -408,24 +401,19 @@ namespace Kernel {
   SlabCache::Slab& SlabCache::GetSlab(void* object) const {
     PhysicalAddress physical =
       Arch::PhysicalMemory::ToPhysical(VirtualAddress::FromPointer(object));
-    const PageFrameDatabase& database = Pages->GetAllocator().GetDatabase();
-    PageFrameNumber frame = PageFrameNumber::Containing(physical);
+    const Page* page = Pages->GetDatabase().FindPage(physical);
 
-    if (!database.Contains(frame)) {
+    if (page == nullptr) {
       Panic("SlabCache: the object is not in managed memory");
+    } else if (!page->Has(Page::Slab) || page->Owner != this) {
+      Panic("SlabCache: the object does not belong to this cache");
     } else {
-      const Page& page = database.GetPage(frame);
+      // Slabs are naturally aligned blocks, so the header is at the
+      // slab-sized boundary below the object.
+      Size slabBytes = PageSize << SlabOrder;
+      PhysicalAddress start = physical.AlignDown(slabBytes);
 
-      if (!page.Has(Page::Slab) || page.Owner != this) {
-        Panic("SlabCache: the object does not belong to this cache");
-      } else {
-        // Slabs are naturally aligned blocks, so the header is at the
-        // slab-sized boundary below the object.
-        Size slabBytes = PageSize << SlabOrder;
-        PhysicalAddress start = physical.AlignDown(slabBytes);
-
-        return *Arch::PhysicalMemory::ToVirtual(start).ToPointer<Slab>();
-      }
+      return *Arch::PhysicalMemory::ToVirtual(start).ToPointer<Slab>();
     }
   }
 
@@ -454,18 +442,16 @@ namespace Kernel {
     return reinterpret_cast<UInt8*>(&slab) + FirstObjectOffset + index * Stride;
   }
 
-  UInt32* SlabCache::AllocatedBitmap(const Slab& slab) const {
-    return reinterpret_cast<UInt32*>(const_cast<Slab*>(&slab) + 1);
+  Bitmap SlabCache::AllocatedBitmap(const Slab& slab) const {
+    return Bitmap(reinterpret_cast<UInt32*>(const_cast<Slab*>(&slab) + 1));
   }
 
   void SlabCache::CheckAllocate(void* object) {
     if constexpr (IsDebugBuild) {
       Slab& slab = GetSlab(object);
       Size index = GetIndexInSlab(slab, object);
-      UInt32 bit = UInt32(1) << (index % BitsPerWord);
-      UInt32* word = &AllocatedBitmap(slab)[index / BitsPerWord];
 
-      if ((__atomic_fetch_or(word, bit, __ATOMIC_RELAXED) & bit) != 0) {
+      if (AllocatedBitmap(slab).SetAtomically(index)) {
         Panic("SlabCache: handed out an object that is already allocated");
       } else {
         // Poisoned caches keep the free-list link in the first word; the
@@ -488,10 +474,8 @@ namespace Kernel {
     if constexpr (IsDebugBuild) {
       Slab& slab = GetSlab(object);
       Size index = GetIndexInSlab(slab, object);
-      UInt32 bit = UInt32(1) << (index % BitsPerWord);
-      UInt32* word = &AllocatedBitmap(slab)[index / BitsPerWord];
 
-      if ((__atomic_fetch_and(word, ~bit, __ATOMIC_RELAXED) & bit) == 0) {
+      if (!AllocatedBitmap(slab).ClearAtomically(index)) {
         Panic("SlabCache: the object is not allocated (double free?)");
       } else if (Poisons()) {
         auto* bytes = static_cast<UInt8*>(object);
@@ -504,8 +488,9 @@ namespace Kernel {
   }
 
   void* SlabCache::AllocateFromSlabs() {
-    Slab* slab = SlabLists[Partial].Head != nullptr ? SlabLists[Partial].Head
-                                                    : SlabLists[Empty].Head;
+    Slab* slab = !SlabLists[Partial].IsEmpty()
+      ? SlabLists[Partial].GetFirst()
+      : SlabLists[Empty].GetFirst();
 
     if (slab == nullptr) {
       slab = CreateSlab();
@@ -517,10 +502,10 @@ namespace Kernel {
 
     void* object = slab->FreeList;
 
-    Remove(SlabLists[GetState(*slab)], *slab);
+    SlabLists[GetState(*slab)].Remove(*slab);
     slab->FreeList = GetFreeLink(object);
     ++slab->InUse;
-    Insert(SlabLists[GetState(*slab)], *slab);
+    SlabLists[GetState(*slab)].AddFirst(*slab);
 
     return object;
   }
@@ -528,14 +513,14 @@ namespace Kernel {
   void SlabCache::FreeToSlabs(void* object) {
     Slab& slab = GetSlab(object);
 
-    Remove(SlabLists[GetState(slab)], slab);
+    SlabLists[GetState(slab)].Remove(slab);
     GetFreeLink(object) = slab.FreeList;
     slab.FreeList = object;
     --slab.InUse;
-    Insert(SlabLists[GetState(slab)], slab);
+    SlabLists[GetState(slab)].AddFirst(slab);
 
-    if (SlabLists[Empty].Count > MaximumEmptySlabs) {
-      DestroySlab(*SlabLists[Empty].Head);
+    if (SlabLists[Empty].GetCount() > MaximumEmptySlabs) {
+      DestroySlab(*SlabLists[Empty].GetFirst());
     }
   }
 
@@ -552,18 +537,13 @@ namespace Kernel {
         first[index].Owner = this;
       }
 
-      PhysicalAddress start = allocator.GetDatabase().GetFrame(*first)
-        .ToAddress();
+      PhysicalAddress start = Pages->GetDatabase().GetAddress(*first);
       Slab* slab =
         new (Arch::PhysicalMemory::ToVirtual(start).ToPointer<Slab>())
           Slab {nullptr, nullptr, nullptr, 0};
 
       if constexpr (IsDebugBuild) {
-        Size bitmapWords = (ObjectsPerSlab + BitsPerWord - 1) / BitsPerWord;
-
-        for (Size word = 0; word < bitmapWords; ++word) {
-          AllocatedBitmap(*slab)[word] = 0;
-        }
+        AllocatedBitmap(*slab).ClearAll(ObjectsPerSlab);
       }
 
       // Thread the free list in address order, building each object first.
@@ -583,7 +563,7 @@ namespace Kernel {
         slab->FreeList = object;
       }
 
-      Insert(SlabLists[Empty], *slab);
+      SlabLists[Empty].AddFirst(*slab);
       Increment(Counters.SlabsCreated);
 
       return slab;
@@ -595,11 +575,9 @@ namespace Kernel {
     PhysicalAddress start = Arch::PhysicalMemory::ToPhysical(
       VirtualAddress::FromPointer(&slab)
     );
-    Page* first = &allocator.GetDatabase().GetPage(
-      PageFrameNumber::Containing(start)
-    );
+    Page* first = Pages->GetDatabase().FindPage(start);
 
-    Remove(SlabLists[GetState(slab)], slab);
+    SlabLists[GetState(slab)].Remove(slab);
 
     for (Size index = 0; index < GetPagesPerSlab(); ++index) {
       first[index].Clear(Page::Slab);
@@ -623,39 +601,6 @@ namespace Kernel {
     }
   }
 
-  void SlabCache::Insert(SlabList& list, Slab& slab) {
-    slab.Previous = nullptr;
-    slab.Next = list.Head;
-
-    if (list.Head != nullptr) {
-      list.Head->Previous = &slab;
-    }
-
-    list.Head = &slab;
-    ++list.Count;
-  }
-
-  void SlabCache::Remove(SlabList& list, Slab& slab) {
-    if (slab.Previous != nullptr) {
-      slab.Previous->Next = slab.Next;
-    } else {
-      list.Head = slab.Next;
-    }
-
-    if (slab.Next != nullptr) {
-      slab.Next->Previous = slab.Previous;
-    }
-
-    slab.Next = nullptr;
-    slab.Previous = nullptr;
-    --list.Count;
-  }
-
-  SlabCache::CPUMagazines& SlabCache::GetCurrentCPUMagazines() {
-    // See PageCache::GetCurrentCPUPages about preemption.
-    return CPUs[Arch::GetCurrentCPU().Index];
-  }
-
   void* SlabCache::TakeFromMagazines(CPUMagazines& cpu) {
     if (cpu.Loaded == nullptr || cpu.Loaded->Count == 0) {
       if (cpu.Previous != nullptr && cpu.Previous->Count > 0) {
@@ -670,10 +615,10 @@ namespace Kernel {
         {
           SpinlockGuard guard(DepotLock);
 
-          full = PopDepot(FullMagazines);
+          full = FullMagazines.Pop();
 
           if (full != nullptr && cpu.Previous != nullptr) {
-            PushDepot(EmptyMagazines, cpu.Previous);
+            EmptyMagazines.Push(*cpu.Previous);
           }
         }
 
@@ -703,7 +648,7 @@ namespace Kernel {
         {
           SpinlockGuard guard(DepotLock);
 
-          empty = PopDepot(EmptyMagazines);
+          empty = EmptyMagazines.Pop();
         }
 
         if (empty == nullptr) {
@@ -720,7 +665,7 @@ namespace Kernel {
         if (cpu.Previous != nullptr) {
           SpinlockGuard guard(DepotLock);
 
-          PushDepot(FullMagazines, cpu.Previous);
+          FullMagazines.Push(*cpu.Previous);
         }
 
         cpu.Previous = cpu.Loaded;
@@ -731,22 +676,6 @@ namespace Kernel {
     cpu.Loaded->Objects[cpu.Loaded->Count++] = object;
 
     return true;
-  }
-
-  SlabCache::Magazine* SlabCache::PopDepot(Magazine*& list) {
-    Magazine* magazine = list;
-
-    if (magazine != nullptr) {
-      list = magazine->Next;
-      magazine->Next = nullptr;
-    }
-
-    return magazine;
-  }
-
-  void SlabCache::PushDepot(Magazine*& list, Magazine* magazine) {
-    magazine->Next = list;
-    list = magazine;
   }
 
   void SlabCache::ReturnMagazine(Magazine* magazine) {

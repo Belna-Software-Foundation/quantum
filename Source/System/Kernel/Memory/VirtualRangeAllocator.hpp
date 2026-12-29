@@ -9,10 +9,11 @@
 
 #pragma once
 
+#include <Base/Result.hpp>
+#include <Base/Types.hpp>
 #include <Memory/Types.hpp>
-#include <Result.hpp>
+#include <Structures/Bitmap.hpp>
 #include <Sync/Spinlock.hpp>
-#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -46,7 +47,7 @@ namespace Kernel {
        * @return The words in one bitmap. @ref Initialize takes two.
        */
       [[nodiscard]] static constexpr Size GetBitmapWordCount(Size pageCount) {
-        return (pageCount + BitsPerWord - 1) / BitsPerWord;
+        return Bitmap::GetWordCount(pageCount);
       }
 
       /**
@@ -120,11 +121,6 @@ namespace Kernel {
 
     private:
       /**
-       * @brief The number of bits in a bitmap word.
-       */
-      static constexpr Size BitsPerWord = 32;
-
-      /**
        * @brief The span's first address.
        */
       VirtualAddress Start;
@@ -137,12 +133,12 @@ namespace Kernel {
       /**
        * @brief One bit per page: set while the page is in a range.
        */
-      UInt32* Used = nullptr;
+      Bitmap Used;
 
       /**
        * @brief One bit per page: set on the last page of each range.
        */
-      UInt32* Ends = nullptr;
+      Bitmap Ends;
 
       /**
        * @brief The number of pages not in use.
@@ -171,21 +167,5 @@ namespace Kernel {
        * @return The number of pages in the range.
        */
       [[nodiscard]] Size CountRangePages(Size first) const;
-
-      /**
-       * @brief Tells whether a bit is set.
-       * @param bitmap The bitmap.
-       * @param page The page's index.
-       * @return `true` if the page's bit is set.
-       */
-      [[nodiscard]] static bool IsSet(const UInt32* bitmap, Size page);
-
-      /**
-       * @brief Sets or clears a bit.
-       * @param bitmap The bitmap.
-       * @param page The page's index.
-       * @param value The new value of the page's bit.
-       */
-      static void Assign(UInt32* bitmap, Size page, bool value);
   };
 }

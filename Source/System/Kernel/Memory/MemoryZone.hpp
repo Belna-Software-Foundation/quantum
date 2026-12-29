@@ -8,8 +8,8 @@
 
 #pragma once
 
+#include <Base/Types.hpp>
 #include <Memory/Types.hpp>
-#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -21,7 +21,7 @@ namespace Kernel {
     /**
      * @brief Below 16 MiB, where ISA DMA controllers can reach.
      */
-    Dma,
+    DMA,
 
     /**
      * @brief Direct-mapped: the kernel can reach it at any time.
@@ -41,9 +41,9 @@ namespace Kernel {
   inline constexpr UInt32 MemoryZoneCount = 3;
 
   /**
-   * @brief The first frame above the @ref MemoryZone::Dma zone (16 MiB).
+   * @brief The first frame above the @ref MemoryZone::DMA zone (16 MiB).
    */
-  inline constexpr PageFrameNumber DmaZoneEnd {
+  inline constexpr PageFrameNumber DMAZoneEnd {
     (16 * 1024 * 1024) >> PageShift
   };
 }

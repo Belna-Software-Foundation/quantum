@@ -8,10 +8,10 @@
  */
 
 #include <Arch/x86/i586/DescriptorTables.hpp>
-#include <Arch/x86/i586/Exceptions.hpp>
-#include <Arch/x86/i586/Interrupts.hpp>
-#include <Arch/x86/i586/Memory/PageDirectory.hpp>
-#include <Macros.hpp>
+#include <Arch/x86/i586/Interrupts/Exceptions.hpp>
+#include <Arch/x86/i586/Interrupts/Interrupts.hpp>
+#include <Arch/x86/Memory/PageTable.hpp>
+#include <Base/Macros.hpp>
 
 extern "C" {
   /**
@@ -266,7 +266,7 @@ namespace Kernel::Arch::x86 {
       DoubleFaultTaskState.ESP0 = stackTop;
       DoubleFaultTaskState.SS0 = KernelDataSelector;
       DoubleFaultTaskState.CR3 = static_cast<UInt32>(
-        GetKernelPageDirectoryAddress().GetValue()
+        KernelPageTable.GetRootAddress().GetValue()
       );
       DoubleFaultTaskState.EIP = static_cast<UInt32>(
         reinterpret_cast<UIntPtr>(&DoubleFaultEntry)

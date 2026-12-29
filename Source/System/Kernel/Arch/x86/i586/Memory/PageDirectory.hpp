@@ -15,8 +15,8 @@
 
 #pragma once
 
+#include <Base/Types.hpp>
 #include <Memory/Types.hpp>
-#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   /**
@@ -90,16 +90,12 @@ namespace Kernel::Arch::x86 {
   }
 
   /**
-   * @brief Returns the kernel's page directory.
-   * @details Empty until @ref PhysicalMemory::InitializeDirectMap fills it and
-   *          makes it current.
-   * @return Its first entry.
+   * @brief The kernel's page directory: the top-level table of
+   *        @ref KernelPageTable.
+   * @details
+   *   In `.bss`, so it starts zeroed, and it stays empty until
+   *   @ref PhysicalMemory::InitializeDirectMap fills it and makes it current.
+   *   It is part of the kernel image, which the direct map covers.
    */
-  [[nodiscard]] PageTableEntry* GetKernelPageDirectory();
-
-  /**
-   * @brief Returns the physical address of the kernel's page directory.
-   * @return The address to load into `CR3`.
-   */
-  [[nodiscard]] PhysicalAddress GetKernelPageDirectoryAddress();
+  alignas(PageSize) extern PageTableEntry KernelPageDirectory[EntriesPerTable];
 }

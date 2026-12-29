@@ -10,9 +10,9 @@
 #pragma once
 
 #include <Memory/BootMemoryMap.hpp>
+#include <Memory/KernelAddressSpace.hpp>
 #include <Memory/PageAllocator.hpp>
 #include <Memory/PageCache.hpp>
-#include <Memory/VirtualMemory.hpp>
 
 namespace Kernel {
   /**
@@ -28,11 +28,11 @@ namespace Kernel {
   extern PageCache KernelPageCache;
 
   /**
-   * @brief The kernel's virtual memory, which manages the mapping area.
+   * @brief The kernel's address space, which manages the mapping area.
    * @details Not usable until @ref InitializeMemory has run, except for
-   *          @ref VirtualMemory::DescribeAddress.
+   *          @ref AddressSpace::DescribeAddress.
    */
-  extern VirtualMemory KernelVirtualMemory;
+  extern KernelAddressSpace KernelSpace;
 
   /**
    * @brief

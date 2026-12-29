@@ -9,8 +9,8 @@
 
 #pragma once
 
+#include <Base/Types.hpp>
 #include <Memory/MemoryZone.hpp>
-#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -106,7 +106,7 @@ namespace Kernel {
       /**
        * @brief The zone the frame lies in.
        */
-      MemoryZone Zone = MemoryZone::Dma;
+      MemoryZone Zone = MemoryZone::DMA;
 
       /**
        * @brief The block's order (`2^order` pages) while free or allocated as a

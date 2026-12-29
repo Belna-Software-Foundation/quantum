@@ -9,10 +9,13 @@
 
 #pragma once
 
+#include <Base/Types.hpp>
+#include <CPU/CPULocal.hpp>
 #include <Memory/PageCache.hpp>
-#include <PerCPU.hpp>
+#include <Structures/Bitmap.hpp>
+#include <Structures/LinkedList.hpp>
+#include <Structures/LinkedStack.hpp>
 #include <Sync/Spinlock.hpp>
-#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -263,21 +266,6 @@ namespace Kernel {
       };
 
       /**
-       * @brief A doubly linked list of slabs in one state.
-       */
-      struct SlabList {
-          /**
-           * @brief The first slab, or `nullptr` if the list is empty.
-           */
-          Slab* Head = nullptr;
-
-          /**
-           * @brief The number of slabs on the list.
-           */
-          Size Count = 0;
-      };
-
-      /**
        * @brief Which list a slab is on, by how many of its objects are in
        *        use.
        */
@@ -379,7 +367,7 @@ namespace Kernel {
       /**
        * @brief The slabs, one list per @ref SlabState.
        */
-      SlabList SlabLists[3];
+      LinkedList<Slab> SlabLists[3];
 
       /**
        * @brief Guards @ref FullMagazines and @ref EmptyMagazines.
@@ -389,17 +377,17 @@ namespace Kernel {
       /**
        * @brief The depot's full magazines.
        */
-      Magazine* FullMagazines = nullptr;
+      LinkedStack<Magazine> FullMagazines;
 
       /**
        * @brief The depot's empty magazines.
        */
-      Magazine* EmptyMagazines = nullptr;
+      LinkedStack<Magazine> EmptyMagazines;
 
       /**
-       * @brief Each CPU's magazines, indexed by CPU index.
+       * @brief Each CPU's magazines.
        */
-      CPUMagazines CPUs[MaximumCPUCount];
+      CPULocal<CPUMagazines> CPUs;
 
       /**
        * @brief The cache's counters; updated in debug builds only.
@@ -453,9 +441,9 @@ namespace Kernel {
        * @details Only meaningful in debug builds, where the bitmap follows the
        *          header.
        * @param slab The slab.
-       * @return The bitmap's first word, one bit per object.
+       * @return The bitmap, with one bit per object.
        */
-      [[nodiscard]] UInt32* AllocatedBitmap(const Slab& slab) const;
+      [[nodiscard]] Bitmap AllocatedBitmap(const Slab& slab) const;
 
       /**
        * @brief Checks an object about to be handed out (debug builds only).
@@ -514,29 +502,6 @@ namespace Kernel {
       [[nodiscard]] SlabState GetState(const Slab& slab) const;
 
       /**
-       * @brief Adds a slab at the head of a list.
-       * @param list The list.
-       * @param slab The slab, which must not be on any list.
-       */
-      void Insert(SlabList& list, Slab& slab);
-
-      /**
-       * @brief Unlinks a slab from a list.
-       * @param list The list the slab is on.
-       * @param slab The slab.
-       */
-      void Remove(SlabList& list, Slab& slab);
-
-      /**
-       * @brief Gets the calling CPU's magazines.
-       * @note As with @ref PageCache's per-CPU pages, this is safe only while
-       *       nothing can move the thread to another CPU between reading the
-       *       index and taking the lock.
-       * @return The current CPU's magazines.
-       */
-      [[nodiscard]] CPUMagazines& GetCurrentCPUMagazines();
-
-      /**
        * @brief Takes an object from a CPU's magazines.
        * @details
        *   When @ref CPUMagazines::Loaded is empty, swaps in
@@ -561,22 +526,6 @@ namespace Kernel {
        * @return `false` if no empty magazine could be had.
        */
       [[nodiscard]] bool PutInMagazines(CPUMagazines& cpu, void* object);
-
-      /**
-       * @brief Pops a magazine off a depot list.
-       * @details The caller holds @ref DepotLock.
-       * @param list The depot list.
-       * @return The magazine, or `nullptr` if the list is empty.
-       */
-      [[nodiscard]] Magazine* PopDepot(Magazine*& list);
-
-      /**
-       * @brief Pushes a magazine onto a depot list.
-       * @details The caller holds @ref DepotLock.
-       * @param list The depot list.
-       * @param magazine The magazine.
-       */
-      void PushDepot(Magazine*& list, Magazine* magazine);
 
       /**
        * @brief Frees a magazine's objects to their slabs and the magazine

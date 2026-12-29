@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include <PerCPU.hpp>
+#include <CPU/PerCPU.hpp>
 
 namespace Kernel::Arch::x86 {
   /**

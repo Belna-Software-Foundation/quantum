@@ -6,7 +6,7 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Console.hpp>
+#include <Console/Console.hpp>
 #include <Memory/Memory.hpp>
 #include <Memory/PageFault.hpp>
 
@@ -41,7 +41,10 @@ namespace Kernel {
      *                 `"in"`.
      * @param address The description of the address.
      */
-    void ReportRange(const char* position, const AreaAddress& address) {
+    void ReportRange(
+      const char* position,
+      const AddressDescription& address
+    ) {
       PrintLine(
         "  The address is %s the %zu-page range at %p.",
         position,
@@ -56,15 +59,15 @@ namespace Kernel {
      * @param address The address.
      */
     void ReportAddress(VirtualAddress address) {
-      AreaAddress area = KernelVirtualMemory.DescribeAddress(address);
+      AddressDescription area = KernelSpace.DescribeAddress(address);
 
       if (address < VirtualAddress(PageSize)) {
         PrintLine("  The address is in page 0: a null pointer?");
-      } else if (area.Kind == AreaAddressKind::GuardPage) {
+      } else if (area.Kind == AddressKind::GuardPage) {
         ReportRange("the guard page after", area);
-      } else if (area.Kind == AreaAddressKind::Mapped) {
+      } else if (area.Kind == AddressKind::Mapped) {
         ReportRange("in", area);
-      } else if (area.Kind == AreaAddressKind::Unused) {
+      } else if (area.Kind == AddressKind::Unused) {
         PrintLine("  The address is in an unused part of the mapping area.");
       }
     }

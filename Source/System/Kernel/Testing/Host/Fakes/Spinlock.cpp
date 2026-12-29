@@ -4,7 +4,7 @@
  *        of spinning.
  * @details Same lock word as the kernel's @ref Kernel::Spinlock, but waiters
  *          yield their host thread instead of spinning. ThreadSanitizer
- *          understands the `__atomic` builtins.
+ *          understands the operations in `Sync/Atomic.hpp`.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -13,13 +13,14 @@
 #include <thread>
 
 #include <Arch.hpp>
+#include <Sync/Atomic.hpp>
 #include <Sync/Spinlock.hpp>
 
 namespace Kernel {
   void Spinlock::Lock() {
     bool wereEnabled = Arch::SaveAndDisableInterrupts();
 
-    while (__atomic_exchange_n(&Locked, 1, __ATOMIC_ACQUIRE) != 0) {
+    while (AtomicExchange(Locked, 1, MemoryOrder::Acquire) != 0) {
       std::this_thread::yield();
     }
 
@@ -29,7 +30,7 @@ namespace Kernel {
   void Spinlock::Unlock() {
     bool restore = InterruptsWereEnabled;
 
-    __atomic_store_n(&Locked, 0, __ATOMIC_RELEASE);
+    AtomicStore(Locked, 0, MemoryOrder::Release);
 
     Arch::RestoreInterrupts(restore);
   }

@@ -8,33 +8,38 @@
 
 #include <Interrupts/InterruptDispatcher.hpp>
 #include <Panic.hpp>
+#include <Sync/Atomic.hpp>
+#include <Sync/InterruptGuard.hpp>
 
 namespace Kernel {
+  InterruptDispatcher KernelInterrupts;
+
   void InterruptDispatcher::SetHandler(
     UInt32 line,
-    InterruptHandler handler,
-    void* context
+    IInterruptHandler& handler
   ) {
+    InterruptGuard guard;
     Line& entry = GetLine(line);
 
-    if (handler == nullptr) {
-      Panic("InterruptDispatcher::SetHandler: the handler is null");
-    } else if (entry.Handler != nullptr) {
+    if (entry.Handler != nullptr) {
       Panic("InterruptDispatcher::SetHandler: the line has a handler");
     } else {
-      entry.Handler = handler;
-      entry.Context = context;
+      entry.Handler = &handler;
+
+      Arch::KernelInterruptController.Unmask(line);
     }
   }
 
   void InterruptDispatcher::ClearHandler(UInt32 line) {
+    InterruptGuard guard;
     Line& entry = GetLine(line);
 
     if (entry.Handler == nullptr) {
       Panic("InterruptDispatcher::ClearHandler: the line has no handler");
     } else {
+      Arch::KernelInterruptController.Mask(line);
+
       entry.Handler = nullptr;
-      entry.Context = nullptr;
     }
   }
 
@@ -46,19 +51,19 @@ namespace Kernel {
     Line& entry = GetLine(line);
 
     if (entry.Handler == nullptr) {
-      __atomic_add_fetch(&UnhandledCount, 1, __ATOMIC_RELAXED);
+      AtomicAdd(UnhandledCount, 1, MemoryOrder::Relaxed);
     } else {
-      entry.Handler(entry.Context);
-      __atomic_add_fetch(&entry.HandledCount, 1, __ATOMIC_RELAXED);
+      entry.Handler->HandleInterrupt();
+      AtomicAdd(entry.HandledCount, 1, MemoryOrder::Relaxed);
     }
   }
 
   Size InterruptDispatcher::GetHandledCount(UInt32 line) const {
-    return __atomic_load_n(&GetLine(line).HandledCount, __ATOMIC_RELAXED);
+    return AtomicLoad(GetLine(line).HandledCount, MemoryOrder::Relaxed);
   }
 
   Size InterruptDispatcher::GetUnhandledCount() const {
-    return __atomic_load_n(&UnhandledCount, __ATOMIC_RELAXED);
+    return AtomicLoad(UnhandledCount, MemoryOrder::Relaxed);
   }
 
   InterruptDispatcher::Line& InterruptDispatcher::GetLine(UInt32 line) {

@@ -23,9 +23,9 @@ if(ArchitectureFamily STREQUAL x86)
   set(ArchSources
     Arch/x86/CPU.cpp
     Arch/x86/CurrentCPU.cpp
-    Arch/x86/Interrupts.cpp
+    Arch/x86/Interrupts/InterruptController.cpp
     Arch/x86/Serial.cpp
-    Arch/x86/Timer.cpp
+    Arch/x86/Time/Timer.cpp
   )
 endif()
 
@@ -34,35 +34,34 @@ if(Architecture STREQUAL i586)
     Arch/x86/i586/CPU.cpp
     Arch/x86/i586/DescriptorTables.asm
     Arch/x86/i586/DescriptorTables.cpp
-    Arch/x86/i586/Exceptions.cpp
-    Arch/x86/i586/Interrupts.asm
-    Arch/x86/i586/Interrupts.cpp
-    Arch/x86/i586/Memory/MappingArea.cpp
+    Arch/x86/i586/Interrupts/Exceptions.cpp
+    Arch/x86/i586/Interrupts/Interrupts.asm
+    Arch/x86/i586/Interrupts/Interrupts.cpp
     Arch/x86/i586/Memory/PageDirectory.cpp
+    Arch/x86/i586/Memory/PageTable.cpp
     Arch/x86/i586/Memory/PhysicalMemory.cpp
   )
 endif()
 
 add_library(
   KernelLibrary STATIC
+  Base/CompilerSupport.cpp
+  Base/New.cpp
   Boot/Multiboot2Information.cpp
-  CompilerSupport.cpp
-  Console.cpp
+  Console/Console.cpp
+  Console/Formatter.cpp
+  Console/OutputBuffer.cpp
   Interrupts/InterruptDispatcher.cpp
-  Interrupts/Interrupts.cpp
   Memory/Memory.cpp
   Memory/PageFault.cpp
-  New.cpp
-  OutputBuffer.cpp
   Panic.cpp
   Sync/Spinlock.cpp
   Time/Clock.cpp
-  Time/SystemClock.cpp
   ${ArchSources}
 )
 target_link_libraries(KernelLibrary PUBLIC KernelOptions)
 
-# Each arch variant's folder holds its Layout.hpp, Entry.asm and Kernel.ld.
+# Each arch variant's folder holds its Entry.asm and Kernel.ld.
 set(VariantDirectory Arch/${ArchitectureFamily}/${Architecture})
 
 AddKernelTarget(

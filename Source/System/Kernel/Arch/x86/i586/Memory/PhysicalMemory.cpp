@@ -7,10 +7,10 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Arch/x86/i586/Layout.hpp>
+#include <Arch/x86/i586/Memory/Layout.hpp>
 #include <Arch/x86/i586/Memory/PageDirectory.hpp>
-#include <Arch/x86/Paging.hpp>
-#include <Arch/x86/PhysicalMemory.hpp>
+#include <Arch/x86/Memory/PageTable.hpp>
+#include <Arch/x86/Memory/PhysicalMemory.hpp>
 
 namespace Kernel::Arch::x86 {
   // The direct map starts at the kernel's virtual base: physical 0 is mapped
@@ -20,16 +20,15 @@ namespace Kernel::Arch::x86 {
   static_assert(BootDirectMapSize <= DirectMapSize);
 
   void PhysicalMemory::InitializeDirectMap() {
-    PageTableEntry* directory = GetKernelPageDirectory();
     Size first = DirectoryIndexOf(KernelVirtualBase);
 
     // Large pages need no page tables, so this allocates nothing.
     for (Size index = 0; index < DirectMapSize / LargePageSize; ++index) {
-      directory[first + index] =
+      KernelPageDirectory[first + index] =
         (index << LargePageShift) | PageLarge | PageWritable | PagePresent;
     }
 
-    LoadPageDirectory(GetKernelPageDirectoryAddress());
+    KernelPageTable.Activate();
   }
 
   VirtualAddress PhysicalMemory::ToVirtual(PhysicalAddress address) {

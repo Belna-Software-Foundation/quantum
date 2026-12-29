@@ -105,7 +105,7 @@ TEST(PageCacheFallsBackWhenTheZoneIsEmpty) {
   Page* page = memory.Cache.AllocatePage(MemoryZone::Normal);
 
   Assert(page != nullptr);
-  Expect(page->Zone == MemoryZone::Dma);
+  Expect(page->Zone == MemoryZone::DMA);
 
   memory.Cache.FreePage(page);
   memory.Verify();
@@ -119,7 +119,7 @@ TEST(PageCacheDrainsOtherCPUsWhenOutOfMemory) {
     std::vector<Page*> pages;
 
     for (int index = 0; index < 40; ++index) {
-      pages.push_back(memory.Cache.AllocatePage(MemoryZone::Dma));
+      pages.push_back(memory.Cache.AllocatePage(MemoryZone::DMA));
     }
 
     for (Page* page : pages) {
@@ -132,7 +132,7 @@ TEST(PageCacheDrainsOtherCPUsWhenOutOfMemory) {
   // This CPU can still get every page.
   std::vector<Page*> pages;
 
-  while (Page* page = memory.Cache.AllocatePage(MemoryZone::Dma)) {
+  while (Page* page = memory.Cache.AllocatePage(MemoryZone::DMA)) {
     pages.push_back(page);
   }
 

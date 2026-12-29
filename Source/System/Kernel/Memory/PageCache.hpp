@@ -9,12 +9,13 @@
 
 #pragma once
 
+#include <Base/Types.hpp>
+#include <CPU/CPULocal.hpp>
 #include <Memory/MemoryZone.hpp>
 #include <Memory/Page.hpp>
 #include <Memory/PageAllocator.hpp>
-#include <PerCPU.hpp>
+#include <Structures/LinkedStack.hpp>
 #include <Sync/Spinlock.hpp>
-#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -50,6 +51,15 @@ namespace Kernel {
        */
       [[nodiscard]] PageAllocator& GetAllocator() const {
         return *Allocator;
+      }
+
+      /**
+       * @brief Returns the database that describes the cache's pages.
+       * @return The page frame database of the allocator passed to
+       *         @ref Initialize.
+       */
+      [[nodiscard]] const PageFrameDatabase& GetDatabase() const {
+        return Allocator->GetDatabase();
       }
 
       /**
@@ -113,7 +123,7 @@ namespace Kernel {
        */
       struct CPUPages {
           /**
-           * @brief Guards @ref Stacks and @ref Counts.
+           * @brief Guards @ref Stacks.
            */
           mutable Spinlock Lock;
 
@@ -121,12 +131,7 @@ namespace Kernel {
            * @brief Per-zone stacks of cached pages, linked through
            *        @ref Page::Next.
            */
-          Page* Stacks[MemoryZoneCount] = {};
-
-          /**
-           * @brief The number of pages on each zone's stack.
-           */
-          Size Counts[MemoryZoneCount] = {};
+          LinkedStack<Page> Stacks[MemoryZoneCount];
       };
 
       /**
@@ -135,20 +140,9 @@ namespace Kernel {
       PageAllocator* Allocator = nullptr;
 
       /**
-       * @brief The stacks of each CPU, indexed by CPU index.
+       * @brief The stacks of each CPU.
        */
-      CPUPages CPUs[MaximumCPUCount];
-
-      /**
-       * @brief Returns the stacks of the CPU this code is running on.
-       *
-       * @warning
-       *   Safe only while nothing can move this thread to another CPU between
-       *   reading the index and taking the lock. Once the scheduler preempts
-       *   kernel code, preemption must be disabled around this.
-       * @return The current CPU's stacks.
-       */
-      [[nodiscard]] CPUPages& GetCurrentCPUPages();
+      CPULocal<CPUPages> CPUs;
 
       /**
        * @brief Pushes up to @ref BatchSize pages of `zone` from the allocator

@@ -14,7 +14,7 @@ you changed. Running it over a whole file reflows code that is already right.
 - One public type per header, and the header is named after it, in PascalCase
   (`PageAllocator.hpp`).
 - Each project folder (`Source/System/Kernel`, `Source/System/Boot`, ...) is its
-  own codebase. Includes are rooted at that folder: `<Result.hpp>`,
+  own codebase. Includes are rooted at that folder: `<Base/Result.hpp>`,
   `<Memory/PageAllocator.hpp>`. A project uses another only through its public
   headers.
 - Every `.hpp`, `.cpp`, `.asm` and `.ld` file starts with a header block:
@@ -77,7 +77,7 @@ then Quantum headers. clang-format enforces this.
 | Interfaces (only pure virtual functions) | `I` + PascalCase | `IOutputSink` |
 | Functions and methods | PascalCase | `AllocatePages()` |
 | Data members, public or private | PascalCase | `page->Next`, `cpu.Lock` |
-| Constants (`constexpr`) | PascalCase | `MaximumOrder`, `DmaZoneEnd` |
+| Constants (`constexpr`) | PascalCase | `MaximumOrder`, `DMAZoneEnd` |
 | Locals and parameters | camelCase | `frameEnd`, `highestZone` |
 | Mutable namespace-scope variables | PascalCase | `KernelPageAllocator`, `MaskedLines` |
 | Template type parameters | PascalCase ending in `Type` | `ValueType`, `ErrorType` |
@@ -85,7 +85,10 @@ then Quantum headers. clang-format enforces this.
 | Build defines | `QUANTUM_` + SCREAMING_CASE | `QUANTUM_ARCH_X86`, `QUANTUM_DEBUG` |
 
 - Spell words out (`InterruptDispatcher`, `ControlRegister0Paging`).
-  Established short forms such as `Arch`, `CPU`, `Dma` and `IO` are fine.
+  Established short forms such as `Arch`, `CPU`, `DMA` and `IO` are fine.
+- Two groups of macros leave out the `Q_`: `VA_START`, `VA_ARG` and
+  `VA_END` from `Base/VariableArguments.hpp`, and those of the test
+  framework, where checks are named like functions (`TEST`, `Expect`).
 - Getters start with `Get` (`GetFreePageCount()`, `GetValue()`). Predicates use
   `Is` or `Has` (`IsFree()`, `HasValue()`); conversions use `To` or `From`
   (`ToAddress()`, `FromPointer()`).
@@ -107,6 +110,25 @@ then Quantum headers. clang-format enforces this.
 - `Type* name` and `Type& name`: the `*` and `&` belong to the type.
 - Always use braces, even for a one-statement body. Only empty functions and
   blocks may sit on one line.
+- Every `case` and `default` has its body in braces too, with a blank line
+  between one and the next. Labels that share a body are stacked, and the last
+  one opens the brace:
+
+  ```cpp
+  switch (specifier.Conversion) {
+    case 'd':
+    case 'i': {
+      PutSigned(specifier, arguments);
+
+      return true;
+    }
+
+    default: {
+      return false;
+    }
+  }
+  ```
+
 - Brace initializers have a space before the brace:
 
   ```cpp
@@ -301,8 +323,8 @@ for (
 ### No fall-through after a guard
 
 When an `if` ends in an exit (`Panic`, `return`, `continue`, `break`,
-`__builtin_trap`), the rest of the block goes in its `else`. This makes it
-visible that earlier code can stop the rest from running.
+`Q_TRAP`), the rest of the block goes in its `else`. This makes it visible that
+earlier code can stop the rest from running.
 
 ```cpp
 if (usable.GetCount() == 0) {
@@ -331,25 +353,42 @@ the end of a branch.
 
 ### Debug-only checks
 
-Use `if constexpr (IsDebugBuild)` from `Debug.hpp`, not `#if`, so both paths
-keep compiling. `IsDebugBuild` follows `QUANTUM_DEBUG`, which Debug builds and
-every host test build define.
+Use `if constexpr (IsDebugBuild)` from `Base/Debug.hpp`, not `#if`, so both
+paths keep compiling. `IsDebugBuild` follows `QUANTUM_DEBUG`, which Debug builds
+and every host test build define.
 
 ## Language use
 
 - Freestanding C++20: no exceptions, no RTTI, no standard library in the kernel.
-  The kernel's own `Types.hpp`, `Utility.hpp` (`Move`, `Forward`) and
-  `TypeTraits.hpp` stand in for it.
+  The headers in `Base/` stand in for it: `Types.hpp`, `Utility.hpp` (`Move`,
+  `Forward`) and `TypeTraits.hpp`.
 - The kernel runs no global constructors; the linker script checks that
   `.init_array` is empty. Global kernel objects must be constant-initialized.
 - A global object that other code uses is declared `extern` in a header and used
-  directly: `KernelHeap.Allocate(bytes)`. Don't add a getter that only returns
-  it (`GetKernelHeap()`) or free functions that only forward to it
-  (`AllocateMemory()`). The exception is an object other code may read but not
-  change: keep it file-local, with a getter that returns a `const` reference
-  (`GetSystemClock()`).
+  directly: `KernelHeap.Allocate(bytes)`, `KernelClock.Sleep(10)`. Don't add a
+  getter that only returns it (`GetKernelHeap()`) or free functions that only
+  forward to it (`AllocateMemory()`, `Sleep()`).
+- State with functions around it is a class with an instance, not a namespace
+  of free functions over file-local variables. A device is a class built from
+  what tells one device from another (`Serial SerialCOM1 {COM1BasePort}`), with
+  a `constexpr` constructor so its globals stay constant-initialized.
+- Use an interface when the implementation is chosen at run time
+  (`IOutputSink`, `IInterruptHandler`). When it is chosen at build time, as
+  architecture code is, write a plain class with no virtual functions. Hot
+  paths (the allocators) get neither. Share code between related classes with
+  a base class whose destructor is protected and non-virtual
+  (`AddressSpace`, which `KernelAddressSpace` extends).
+- Don't write a list, a per-CPU array or a bit array by hand. Use
+  `LinkedList`, `LinkedStack`, `CPULocal` and `Bitmap`. Disable interrupts for
+  a scope with `InterruptGuard`, not a save and restore pair.
 - Fallible operations return `Result<ValueType, ErrorType>`. Broken invariants
   `Panic`.
+- Don't use compiler builtins (`__builtin_...`, `__atomic_...`) directly. Each
+  one is wrapped once, under a name of our own, in the header it belongs to:
+  `Base/VariableArguments.hpp` (`VariableArguments`, `VA_ARG(list, int)`),
+  `Sync/Atomic.hpp` (`AtomicLoad(Count, MemoryOrder::Relaxed)`),
+  `Base/Utility.hpp` (`CopyMemory`), `Base/TypeTraits.hpp` and
+  `Base/Macros.hpp` (`Q_TRAP`). Add a wrapper if there is none.
 - Mark functions whose result must not be ignored `[[nodiscard]]`, getters
   included.
 - `auto` is for when the type is already written on the same line (a cast) and
@@ -413,7 +452,7 @@ every host test build define.
   doc text with `@ref`, without `()`: `@ref HandleInterrupt`, not
   `` `HandleInterrupt()` ``. Qualify a name as far as Doxygen needs to find it:
   - A file header is outside every namespace: `@ref Kernel::PageAllocator`.
-  - A value of an `enum class` needs its enum: `@ref MemoryZone::Dma`.
+  - A value of an `enum class` needs its enum: `@ref MemoryZone::DMA`.
   - Never `@ref` a name through `Arch::`; Doxygen can't link it. Portable code
     says it in words ("the arch mapping area"). Code for one architecture names
     it: `@ref Kernel::Arch::x86::InitializeCPU`.

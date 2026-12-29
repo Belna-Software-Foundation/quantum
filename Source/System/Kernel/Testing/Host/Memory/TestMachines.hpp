@@ -11,7 +11,7 @@
 #pragma once
 
 #include <Memory/BootMemoryMap.hpp>
-#include <Testing/Host/Fakes/FakeMappingArea.hpp>
+#include <Testing/Host/Fakes/FakePageTable.hpp>
 #include <Testing/Host/Fakes/FakePhysicalMemory.hpp>
 
 namespace Kernel::Testing {

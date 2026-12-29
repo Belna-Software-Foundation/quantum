@@ -8,8 +8,8 @@
  */
 
 #include <Arch.hpp>
+#include <Base/New.hpp>
 #include <Memory/PageAllocator.hpp>
-#include <New.hpp>
 #include <Panic.hpp>
 #include <Sync/SpinlockGuard.hpp>
 
@@ -27,7 +27,7 @@ namespace Kernel {
      *        reserve.
      * @details A zone used as a fallback keeps 1/16 of its pages for its own
      *          requests, so @ref MemoryZone::Normal allocations cannot drain
-     *          the @ref MemoryZone::Dma zone.
+     *          the @ref MemoryZone::DMA zone.
      */
     constexpr Size FallbackReserveDivisor = 16;
 
@@ -41,7 +41,7 @@ namespace Kernel {
     }
 
     static_assert(
-      DmaZoneEnd.IsAligned(BlockPages(PageAllocator::MaximumOrder))
+      DMAZoneEnd.IsAligned(BlockPages(PageAllocator::MaximumOrder))
     );
 
     /**
@@ -256,7 +256,7 @@ namespace Kernel {
 
     /**
      * @brief Finds `frameCount` free, direct-mapped frames for the page frame
-     *        database, preferring memory above the @ref MemoryZone::Dma zone so
+     *        database, preferring memory above the @ref MemoryZone::DMA zone so
      *        it stays free for devices.
      * @details Panics if no uncovered usable range is large enough.
      * @param usable The usable frame ranges.
@@ -270,7 +270,7 @@ namespace Kernel {
       Size frameCount
     ) {
       PageFrameNumber directMapEnd = Arch::PhysicalMemory::GetDirectMapEnd();
-      PageFrameNumber floors[] = {DmaZoneEnd, PageFrameNumber(0)};
+      PageFrameNumber floors[] = {DMAZoneEnd, PageFrameNumber(0)};
 
       for (PageFrameNumber floor : floors) {
         bool found = false;
@@ -475,7 +475,7 @@ namespace Kernel {
     const Zone& state = GetZone(zone);
     SpinlockGuard guard(state.Lock);
 
-    return state.FreeBlockCounts[order];
+    return state.FreeLists[order].GetCount();
   }
 
   void PageAllocator::Verify() const {
@@ -496,8 +496,8 @@ namespace Kernel {
   }
 
   MemoryZone PageAllocator::GetZoneContaining(PageFrameNumber frame) const {
-    if (frame < Zones[IndexOf(MemoryZone::Dma)].End) {
-      return MemoryZone::Dma;
+    if (frame < Zones[IndexOf(MemoryZone::DMA)].End) {
+      return MemoryZone::DMA;
     } else if (frame < Zones[IndexOf(MemoryZone::Normal)].End) {
       return MemoryZone::Normal;
     } else {
@@ -508,7 +508,7 @@ namespace Kernel {
   void PageAllocator::SetUpZones(PageFrameNumber frameEnd) {
     PageFrameNumber directMapEnd =
       Minimum(Arch::PhysicalMemory::GetDirectMapEnd(), frameEnd);
-    PageFrameNumber dmaEnd = Minimum(DmaZoneEnd, directMapEnd);
+    PageFrameNumber dmaEnd = Minimum(DMAZoneEnd, directMapEnd);
 
     // Zone boundaries are multiples of the largest block, so a naturally
     // aligned block never straddles two zones.
@@ -518,8 +518,8 @@ namespace Kernel {
     ) {
       Panic("PageAllocator: the direct map does not end on a 4 MiB boundary");
     } else {
-      Zones[IndexOf(MemoryZone::Dma)].Start = PageFrameNumber(0);
-      Zones[IndexOf(MemoryZone::Dma)].End = dmaEnd;
+      Zones[IndexOf(MemoryZone::DMA)].Start = PageFrameNumber(0);
+      Zones[IndexOf(MemoryZone::DMA)].End = dmaEnd;
       Zones[IndexOf(MemoryZone::Normal)].Start = dmaEnd;
       Zones[IndexOf(MemoryZone::Normal)].End = directMapEnd;
       Zones[IndexOf(MemoryZone::HighMem)].Start = directMapEnd;
@@ -562,14 +562,14 @@ namespace Kernel {
   Page* PageAllocator::TakeBlock(Zone& zone, UInt32 order) {
     UInt32 found = order;
 
-    while (found <= MaximumOrder && zone.FreeLists[found] == nullptr) {
+    while (found <= MaximumOrder && zone.FreeLists[found].IsEmpty()) {
       ++found;
     }
 
     if (found > MaximumOrder) {
       return nullptr;
     } else {
-      Page& page = *zone.FreeLists[found];
+      Page& page = *zone.FreeLists[found].GetFirst();
       PageFrameNumber frame = Database.GetFrame(page);
 
       RemoveFree(zone, page, found);
@@ -638,32 +638,14 @@ namespace Kernel {
   void PageAllocator::InsertFree(Zone& zone, Page& page, UInt32 order) {
     page.State = Page::BlockState::Free;
     page.Order = static_cast<UInt8>(order);
-    page.Previous = nullptr;
-    page.Next = zone.FreeLists[order];
 
-    if (page.Next != nullptr) {
-      page.Next->Previous = &page;
-    }
-
-    zone.FreeLists[order] = &page;
-    ++zone.FreeBlockCounts[order];
+    zone.FreeLists[order].AddFirst(page);
   }
 
   void PageAllocator::RemoveFree(Zone& zone, Page& page, UInt32 order) {
-    if (page.Previous != nullptr) {
-      page.Previous->Next = page.Next;
-    } else {
-      zone.FreeLists[order] = page.Next;
-    }
+    zone.FreeLists[order].Remove(page);
 
-    if (page.Next != nullptr) {
-      page.Next->Previous = page.Previous;
-    }
-
-    page.Next = nullptr;
-    page.Previous = nullptr;
     page.State = Page::BlockState::Interior;
-    --zone.FreeBlockCounts[order];
   }
 
   void PageAllocator::VerifyZone(const Zone& zone, MemoryZone kind) const {
@@ -678,7 +660,7 @@ namespace Kernel {
       const Page* previous = nullptr;
 
       for (
-        const Page* page = zone.FreeLists[order];
+        const Page* page = zone.FreeLists[order].GetFirst();
         page != nullptr;
         page = page->Next
       ) {
@@ -721,7 +703,7 @@ namespace Kernel {
         }
       }
 
-      if (count != zone.FreeBlockCounts[order]) {
+      if (count != zone.FreeLists[order].GetCount()) {
         Panic("Verify: free block count is wrong");
       } else {
         freeBlocks += count;

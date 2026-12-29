@@ -67,7 +67,7 @@ namespace Kernel::Testing {
    *         zones.
    */
   inline Size GetTotalFreePages(const PageAllocator& allocator) {
-    return allocator.GetFreePageCount(MemoryZone::Dma) +
+    return allocator.GetFreePageCount(MemoryZone::DMA) +
            allocator.GetFreePageCount(MemoryZone::Normal) +
            allocator.GetFreePageCount(MemoryZone::HighMem);
   }
@@ -79,7 +79,7 @@ namespace Kernel::Testing {
    *         HighMem zones.
    */
   inline Size GetTotalManagedPages(const PageAllocator& allocator) {
-    return allocator.GetManagedPageCount(MemoryZone::Dma) +
+    return allocator.GetManagedPageCount(MemoryZone::DMA) +
            allocator.GetManagedPageCount(MemoryZone::Normal) +
            allocator.GetManagedPageCount(MemoryZone::HighMem);
   }
@@ -97,7 +97,7 @@ namespace Kernel::Testing {
 
     for (
       MemoryZone zone :
-      {MemoryZone::HighMem, MemoryZone::Normal, MemoryZone::Dma}
+      {MemoryZone::HighMem, MemoryZone::Normal, MemoryZone::DMA}
     ) {
       while (Page* page = allocator.AllocatePages(0, zone)) {
         pages.push_back(page);

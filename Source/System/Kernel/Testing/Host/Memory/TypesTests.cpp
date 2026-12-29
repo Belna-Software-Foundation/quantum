@@ -98,3 +98,11 @@ TEST(AddressAlignment) {
   Expect(address.AlignUp(PageSize) == PhysicalAddress(0x2000));
   Expect(!address.IsAligned(PageSize));
 }
+
+TEST(PageCountRoundsUpWithoutOverflowing) {
+  Expect(GetPageCount(0) == 0);
+  Expect(GetPageCount(1) == 1);
+  Expect(GetPageCount(PageSize) == 1);
+  Expect(GetPageCount(PageSize + 1) == 2);
+  Expect(GetPageCount(~Size(0)) == (~Size(0) >> PageShift) + 1);
+}
