@@ -9,9 +9,9 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
-#include <Base/VariableArguments.hpp>
 #include <Console/IOutputSink.hpp>
+#include <Types.hpp>
+#include <VariableArguments.hpp>
 
 namespace Kernel {
   /**

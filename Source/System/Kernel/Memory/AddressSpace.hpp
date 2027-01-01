@@ -11,12 +11,13 @@
 #pragma once
 
 #include <Arch.hpp>
-#include <Base/Result.hpp>
-#include <Base/Types.hpp>
 #include <Memory/Page.hpp>
 #include <Memory/PageCache.hpp>
+#include <Memory/SlabCache.hpp>
 #include <Memory/Types.hpp>
 #include <Memory/VirtualRangeAllocator.hpp>
+#include <Result.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -39,9 +40,15 @@ namespace Kernel {
     Mapped,
 
     /**
-     * @brief In the unmapped guard page after a range.
+     * @brief In the unmapped guard page after a range, or in the one at the
+     *        start of the address space.
      */
-    GuardPage
+    GuardPage,
+
+    /**
+     * @brief Can't tell, because the record of the ranges is being changed.
+     */
+    Unknown
   };
 
   /**
@@ -61,9 +68,11 @@ namespace Kernel {
       VirtualAddress RangeStart;
 
       /**
-       * @brief The number of mapped pages in that range, less its guard
-       *        page; only for @ref AddressKind::Mapped and
-       *        @ref AddressKind::GuardPage.
+       * @brief
+       *   The number of mapped pages in that range, less its guard page; only
+       *   for @ref AddressKind::Mapped and @ref AddressKind::GuardPage. 0 for
+       *   the guard page at the start of the address space, which follows no
+       *   range.
        */
       Size RangePageCount = 0;
   };
@@ -74,12 +83,18 @@ namespace Kernel {
    *   This is the part every address space has in common. It hands out ranges
    *   of its addresses, each followed by an unmapped guard page, so that
    *   running off the end of a range faults instead of touching the next one.
+   *   The address space's first page is a guard page too, so the page below
+   *   any range is never mapped either, which a stack relies on. What the
+   *   address space costs depends on what is in it, not on how many addresses
+   *   it has.
+   *
    *   It maps and unmaps single pages through the arch page tables it is
    *   given, and it can say what any address is, to explain a fault.
    *
    *   What the ranges are for is up to the derived class, which builds its
-   *   own operations out of the protected functions here.
-   *   @ref KernelAddressSpace is the only one so far.
+   *   own operations out of the protected functions here:
+   *   @ref KernelAddressSpace for the kernel's own memory, and
+   *   @ref UserAddressSpace for a program's.
    *
    *   An address space is never destroyed through this class, so its
    *   destructor is protected rather than virtual.
@@ -96,9 +111,8 @@ namespace Kernel {
        * @brief Tells where an address falls in the address space, to explain
        *        a fault.
        * @details
-       *   Takes no lock, so it works while reporting a fault that happened
-       *   while the bookkeeping was locked; nothing may change the address
-       *   space meanwhile (see @ref VirtualRangeAllocator::FindRange). Before
+       *   Works wherever the fault happened: if that was while the ranges were
+       *   being changed, the answer is @ref AddressKind::Unknown. Before
        *   @ref Initialize, every address is @ref AddressKind::Outside.
        * @param address Any address.
        * @return Where the address falls.
@@ -108,9 +122,18 @@ namespace Kernel {
       ) const;
 
       /**
-       * @brief Checks the bookkeeping; panics on an inconsistency.
+       * @brief Checks the record of the ranges; panics on an inconsistency.
        */
       void Verify() const;
+
+      /**
+       * @brief Makes the processor use this address space.
+       * @details
+       *   The kernel's own addresses are the same in every address space, so
+       *   the caller continues as before. For the @ref Scheduler, which
+       *   switches to the address space of the thread it runs.
+       */
+      void Activate() const;
 
     protected:
       /**
@@ -120,18 +143,34 @@ namespace Kernel {
 
       /**
        * @brief Starts managing the addresses that a set of page tables can
-       *        map, with all of them free.
-       * @details
-       *   Call once, after the page tables are initialized. Takes the memory
-       *   for the bookkeeping from the allocator behind `pageCache`, and
-       *   panics if there is not enough.
+       *        map, with all of them free but the first page, a guard page.
+       * @details Call once, after the page tables are initialized.
        * @param table
        *   The arch page tables that map this address space. Their range is
        *   the address space's range. They must outlive it.
-       * @param pageCache The cache that frames for the address space come
-       *                  from.
+       * @param pageCache
+       *   The cache that frames for the address space come from. It must
+       *   outlive the address space.
+       * @param recordCache
+       *   The cache that the records of the ranges come from; see
+       *   @ref VirtualRangeAllocator::Initialize. It must outlive the address
+       *   space.
+       * @return
+       *   Success, or @ref Error::OutOfMemory. The address space can't be used
+       *   then.
        */
-      void Initialize(Arch::PageTable& table, PageCache& pageCache);
+      [[nodiscard]] Result<void> Initialize(
+        Arch::PageTable& table,
+        PageCache& pageCache,
+        SlabCache& recordCache
+      );
+
+      /**
+       * @brief Frees every range, which must all be from @ref AllocateRange.
+       * @details For the destructor of a derived class. Does nothing if
+       *          @ref Initialize did not succeed.
+       */
+      void Destroy();
 
       /**
        * @brief Returns the cache that frames for the address space come from.
@@ -145,8 +184,10 @@ namespace Kernel {
        * @brief Reserves a range of addresses with a guard page after it.
        * @details Maps nothing; see @ref MapFrame.
        * @param pageCount The number of pages to map in the range.
-       * @return The range's first address, or an error from
-       *         @ref VirtualRangeAllocator::Allocate.
+       * @return
+       *   The range's first address, an error from
+       *   @ref VirtualRangeAllocator::Allocate, or @ref Error::OutOfMemory if
+       *   there is no memory for page tables.
        */
       [[nodiscard]] Result<VirtualAddress> Reserve(Size pageCount);
 
@@ -159,11 +200,99 @@ namespace Kernel {
       void Release(VirtualAddress start);
 
       /**
+       * @brief Reserves a range and maps a fresh frame to each of its pages,
+       *        from any zone, HighMem first.
+       * @tparam PrepareType The type of `prepare`, which takes a `Page&` and
+       *                     returns a `bool`.
+       * @param pageCount The number of pages.
+       * @param options How to map them.
+       * @param prepare
+       *   Called with each page before it is mapped, while nothing else can
+       *   reach it. Returns `false` if it ran out of memory.
+       * @return The range's first address, or an error from @ref Reserve;
+       *         @ref Error::OutOfMemory also if the frames run out.
+       */
+      template<typename PrepareType>
+      [[nodiscard]] Result<VirtualAddress> AllocateRange(
+        Size pageCount,
+        Arch::MappingOptions options,
+        PrepareType prepare
+      ) {
+        Result<VirtualAddress> range = Reserve(pageCount);
+
+        if (range) {
+          VirtualAddress start = range.GetValue();
+
+          for (Size index = 0; index < pageCount; ++index) {
+            Page* page = Pages->AllocatePage(MemoryZone::HighMem);
+
+            if (page == nullptr || !prepare(*page)) {
+              if (page != nullptr) {
+                Pages->FreePage(page);
+              }
+
+              FreeRange(start, index);
+
+              return Result<VirtualAddress>::Failure(Error::OutOfMemory);
+            } else {
+              // Marks the frame as ours, which tells an allocation from other
+              // mappings.
+              page->Owner = this;
+
+              MapFrame(
+                start + index * PageSize,
+                Pages->GetDatabase().GetAddress(*page),
+                options
+              );
+            }
+          }
+        }
+
+        return range;
+      }
+
+      /**
+       * @brief Unmaps the first pages of a range from @ref AllocateRange, frees
+       *        their frames, and releases the range.
+       * @param start The range's first address.
+       * @param pageCount How many of its pages are mapped.
+       */
+      void FreeRange(VirtualAddress start, Size pageCount);
+
+      /**
+       * @brief Tells whether a page belongs to a range from
+       *        @ref AllocateRange.
+       * @param page The page.
+       * @return `true` if it does.
+       */
+      [[nodiscard]] bool Owns(const Page& page) const {
+        return page.Owner == this;
+      }
+
+      /**
        * @brief Tells whether an address is in the address space.
        * @param address The address.
        * @return `true` if it is, whether or not a range uses it.
        */
       [[nodiscard]] bool Contains(VirtualAddress address) const;
+
+      /**
+       * @brief Looks for a range by its start, which need not be right.
+       * @param start Any address.
+       * @return The pages in the range, less its guard page, or
+       *         @ref Error::NotFound if no range in use starts there.
+       */
+      [[nodiscard]] Result<Size> FindMappedPageCount(
+        VirtualAddress start
+      ) const;
+
+      /**
+       * @brief Counts the mapped bytes from an address to the end of its range.
+       * @param address Any address.
+       * @return The number of bytes, or 0 if the address is not in a mapped
+       *         page.
+       */
+      [[nodiscard]] Size CountMappedBytes(VirtualAddress address) const;
 
       /**
        * @brief Returns the number of pages a range in use has for mapping.
@@ -216,7 +345,7 @@ namespace Kernel {
       PageCache* Pages = nullptr;
 
       /**
-       * @brief Which pages of the address space are in use.
+       * @brief Which ranges of the address space are in use.
        */
       VirtualRangeAllocator Ranges;
   };

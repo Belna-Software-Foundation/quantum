@@ -14,9 +14,13 @@ you changed. Running it over a whole file reflows code that is already right.
 - One public type per header, and the header is named after it, in PascalCase
   (`PageAllocator.hpp`).
 - Each project folder (`Source/System/Kernel`, `Source/System/Boot`, ...) is its
-  own codebase. Includes are rooted at that folder: `<Base/Result.hpp>`,
+  own codebase. Includes are rooted at that folder:
   `<Memory/PageAllocator.hpp>`. A project uses another only through its public
-  headers.
+  headers. The kernel's, for programs, are those in `Lib/`,
+  `Processes/Handle.hpp` and `Processes/SystemCall.hpp`.
+- The kernel's `Lib/` is an include root of its own, so its headers are included
+  by name alone: `<Result.hpp>`, not `<Lib/Result.hpp>`. A header there can't
+  share its name with one at the top of the kernel or a standard header.
 - Every `.hpp`, `.cpp`, `.asm` and `.ld` file starts with a header block:
 
   ```cpp
@@ -65,7 +69,7 @@ then Quantum headers. clang-format enforces this.
   and is always called as `Arch::...` from portable code. Only `Kernel/Arch.hpp`
   chooses the architecture.
 - Userland libraries each get one top-level namespace, named for the kit, with
-  no prefix: `Interface`, `Storage`, `App`.
+  no prefix: `Runtime`, `Interface`, `Storage`, `App`.
 - Namespace bodies are indented, with no blank line after the opening brace or
   before the closing one, and no `// namespace` comment on the closing brace.
 
@@ -87,8 +91,8 @@ then Quantum headers. clang-format enforces this.
 - Spell words out (`InterruptDispatcher`, `ControlRegister0Paging`).
   Established short forms such as `Arch`, `CPU`, `DMA` and `IO` are fine.
 - Two groups of macros leave out the `Q_`: `VA_START`, `VA_ARG` and
-  `VA_END` from `Base/VariableArguments.hpp`, and those of the test
-  framework, where checks are named like functions (`TEST`, `Expect`).
+  `VA_END` from `VariableArguments.hpp`, and those of the test framework, where
+  checks are named like functions (`TEST`, `Expect`).
 - Getters start with `Get` (`GetFreePageCount()`, `GetValue()`). Predicates use
   `Is` or `Has` (`IsFree()`, `HasValue()`); conversions use `To` or `From`
   (`ToAddress()`, `FromPointer()`).
@@ -353,17 +357,19 @@ the end of a branch.
 
 ### Debug-only checks
 
-Use `if constexpr (IsDebugBuild)` from `Base/Debug.hpp`, not `#if`, so both
-paths keep compiling. `IsDebugBuild` follows `QUANTUM_DEBUG`, which Debug builds
-and every host test build define.
+Use `if constexpr (IsDebugBuild)` from `Debug.hpp`, not `#if`, so both paths
+keep compiling. `IsDebugBuild` follows `QUANTUM_DEBUG`, which Debug builds and
+every host test build define.
 
 ## Language use
 
 - Freestanding C++20: no exceptions, no RTTI, no standard library in the kernel.
-  The headers in `Base/` stand in for it: `Types.hpp`, `Utility.hpp` (`Move`,
+  The headers in `Lib/` stand in for it: `Types.hpp`, `Utility.hpp` (`Move`,
   `Forward`) and `TypeTraits.hpp`.
 - The kernel runs no global constructors; the linker script checks that
   `.init_array` is empty. Global kernel objects must be constant-initialized.
+  Their destructors never run either. Programs may have global constructors, but
+  no destructors run at their end.
 - A global object that other code uses is declared `extern` in a header and used
   directly: `KernelHeap.Allocate(bytes)`, `KernelClock.Sleep(10)`. Don't add a
   getter that only returns it (`GetKernelHeap()`) or free functions that only
@@ -373,22 +379,32 @@ and every host test build define.
   what tells one device from another (`Serial SerialCOM1 {COM1BasePort}`), with
   a `constexpr` constructor so its globals stay constant-initialized.
 - Use an interface when the implementation is chosen at run time
-  (`IOutputSink`, `IInterruptHandler`). When it is chosen at build time, as
-  architecture code is, write a plain class with no virtual functions. Hot
-  paths (the allocators) get neither. Share code between related classes with
-  a base class whose destructor is protected and non-virtual
+  (`IOutputSink`, `IInterruptHandler`, `IRunnable`). When it is chosen at build
+  time, as architecture code is, write a plain class with no virtual functions.
+  Hot paths (the allocators) get neither. Share code between related classes
+  with a base class whose destructor is protected and non-virtual
   (`AddressSpace`, which `KernelAddressSpace` extends).
-- Don't write a list, a per-CPU array or a bit array by hand. Use
-  `LinkedList`, `LinkedStack`, `CPULocal` and `Bitmap`. Disable interrupts for
-  a scope with `InterruptGuard`, not a save and restore pair.
+- Don't write a list, a tree, a per-CPU array or a bit array by hand. Use
+  `LinkedList`, `LinkedStack`, `BalancedTree`, `CPULocal` and `Bitmap`; a queue
+  with a fixed size is a `RingBuffer`. Disable interrupts for a scope with
+  `InterruptGuard`, not a save and restore pair. Wait for another thread or an
+  interrupt with a `WaitQueue` or a `Semaphore`, not a loop that polls.
+- Pass text that need not end with a null character as a `StringView`. Keep an
+  object that counts its references alive with a `Reference`, and never call
+  `AddReference()` and `ReleaseReference()` by hand. Code that a program can
+  reach allocates with `new (std::nothrow)`, since plain `new` panics when
+  memory runs out.
+- Hold a `Spinlock` only for a few instructions. Data that only threads use, and
+  that takes longer to work on, gets a `Mutex`. Hold either for a scope with its
+  guard (`SpinlockGuard`, `MutexGuard`).
 - Fallible operations return `Result<ValueType, ErrorType>`. Broken invariants
   `Panic`.
 - Don't use compiler builtins (`__builtin_...`, `__atomic_...`) directly. Each
   one is wrapped once, under a name of our own, in the header it belongs to:
-  `Base/VariableArguments.hpp` (`VariableArguments`, `VA_ARG(list, int)`),
-  `Sync/Atomic.hpp` (`AtomicLoad(Count, MemoryOrder::Relaxed)`),
-  `Base/Utility.hpp` (`CopyMemory`), `Base/TypeTraits.hpp` and
-  `Base/Macros.hpp` (`Q_TRAP`). Add a wrapper if there is none.
+  `VariableArguments.hpp` (`VariableArguments`, `VA_ARG(list, int)`),
+  `Sync/Atomic.hpp` (`AtomicLoad(Count, MemoryOrder::Relaxed)`), `Utility.hpp`
+  (`CopyMemory`), `TypeTraits.hpp` and `Macros.hpp` (`Q_TRAP`). Add a wrapper
+  if there is none.
 - Mark functions whose result must not be ignored `[[nodiscard]]`, getters
   included.
 - `auto` is for when the type is already written on the same line (a cast) and
@@ -490,7 +506,7 @@ and every host test build define.
 - Host tests live in `Source/System/Kernel/Testing/`: `Framework/` for the test
   framework, `Host/` for the tests, and `Host/Fakes/` for host versions of
   architecture code.
-- Tests include through the kernel's root: `<Testing/Framework/Test.hpp>`.
+- Tests include through the kernel's roots: `<Testing/Framework/Test.hpp>`.
 - A test is `TEST(DescriptiveName) { ... }`. Checks are made with `Expect(...)`
   (records a failure and carries on), `Assert(...)` (records a failure and ends
   the test) and `ExpectPanic(...)`.

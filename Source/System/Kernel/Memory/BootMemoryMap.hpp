@@ -9,8 +9,8 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Panic.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**

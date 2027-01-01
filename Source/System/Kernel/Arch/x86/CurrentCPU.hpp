@@ -13,8 +13,9 @@
 namespace Kernel::Arch::x86 {
   /**
    * @brief Returns the calling processor's data.
-   * @details The caller must not migrate while using it (interrupts disabled,
-   *          or preemption off once there is a scheduler).
+   * @details With interrupts enabled, the calling thread can be switched out
+   *          and later continue on another processor. Disable them while using
+   *          data that must be this processor's.
    * @return The calling processor's @ref PerCPU.
    */
   [[nodiscard]] PerCPU& GetCurrentCPU();

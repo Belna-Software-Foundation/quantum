@@ -11,6 +11,7 @@
 #include <Panic.hpp>
 #include <Sync/Atomic.hpp>
 #include <Sync/SpinlockGuard.hpp>
+#include <Threads/Thread.hpp>
 
 namespace Kernel {
   Size OutputBuffer::AddSink(IOutputSink& sink) {
@@ -30,7 +31,13 @@ namespace Kernel {
 
   void OutputBuffer::BeginMessage() {
     if (!IsEmergency()) {
+      bool canWait = Thread::CanWait();
+
       Lock.Lock();
+
+      while (canWait && IsBehind()) {
+        Room.Wait();
+      }
 
       MessageEnd = Tail;
       MessageFits = true;
@@ -83,6 +90,12 @@ namespace Kernel {
     return AtomicLoad(Emergency, MemoryOrder::Acquire);
   }
 
+  bool OutputBuffer::IsBehind() const {
+    return
+      Draining &&
+      Tail - AtomicLoad(Head, MemoryOrder::Relaxed) >= WaitThreshold;
+  }
+
   void OutputBuffer::SendCharacter(char character) {
     Size count = AtomicLoad(SinkCount, MemoryOrder::Acquire);
 
@@ -131,6 +144,8 @@ namespace Kernel {
 
   bool OutputBuffer::FinishDraining(Size& lost) {
     SpinlockGuard guard(Lock);
+
+    Room.WakeAll();
 
     if (Head != Tail) {
       return false;

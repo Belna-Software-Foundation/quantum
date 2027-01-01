@@ -11,6 +11,7 @@
 #include <Interrupts/InterruptDispatcher.hpp>
 #include <Panic.hpp>
 #include <Sync/InterruptGuard.hpp>
+#include <Threads/Scheduler.hpp>
 
 namespace Kernel::Arch::x86 {
   namespace {
@@ -144,6 +145,10 @@ namespace Kernel::Arch::x86 {
       }
 
       PortIO::WriteByte(PrimaryCommandPort, EndOfInterrupt);
+
+      // This may switch threads and not return for a long time, so it comes
+      // after the controllers know that the interrupt is handled.
+      KernelScheduler.HandleInterruptEnd();
     }
   }
 

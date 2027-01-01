@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Testing {
   /**

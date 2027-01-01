@@ -7,10 +7,10 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Base/VariableArguments.hpp>
 #include <Console/Console.hpp>
 #include <Console/Formatter.hpp>
 #include <Console/OutputBuffer.hpp>
+#include <VariableArguments.hpp>
 
 namespace Kernel {
   namespace {
@@ -69,6 +69,16 @@ namespace Kernel {
   void Put(char character) {
     ConsoleOutput.BeginMessage();
     ConsoleOutput.Append(character);
+    ReportLostMessages(ConsoleOutput.EndMessage());
+  }
+
+  void PutText(const char* text, Size length) {
+    ConsoleOutput.BeginMessage();
+
+    for (Size index = 0; index < length; ++index) {
+      ConsoleOutput.Append(text[index]);
+    }
+
     ReportLostMessages(ConsoleOutput.EndMessage());
   }
 

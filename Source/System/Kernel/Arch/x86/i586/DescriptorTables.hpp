@@ -11,7 +11,8 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <Memory/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   /**
@@ -34,6 +35,23 @@ namespace Kernel::Arch::x86 {
    * @brief The task state a double fault switches to.
    */
   inline constexpr UInt16 DoubleFaultTaskSelector = 0x20;
+
+  /**
+   * @brief The ring that programs run in, the least privileged one.
+   */
+  inline constexpr UInt16 UserRing = 3;
+
+  /**
+   * @brief The code segment of programs: flat, 4 GiB, ring 3.
+   * @details The low two bits of a selector are a ring. What a program can
+   *          reach within the segment is up to the page tables.
+   */
+  inline constexpr UInt16 UserCodeSelector = 0x28 | UserRing;
+
+  /**
+   * @brief The data and stack segment of programs: flat, 4 GiB, ring 3.
+   */
+  inline constexpr UInt16 UserDataSelector = 0x30 | UserRing;
 
   /**
    * @brief
@@ -219,10 +237,21 @@ namespace Kernel::Arch::x86 {
    *   The IDT sends exceptions 0 to 31 and the interrupt controller's lines (32
    *   to 47) to `Interrupts.asm`, except double faults, which switch to a task
    *   with its own stack, so one caused by a broken kernel stack can still be
-   *   reported. Call once, after the kernel page directory is loaded: the
-   *   double fault task runs on it.
+   *   reported. The system call vector goes there too, and is the only one that
+   *   programs may raise with an `INT` instruction.
+   *
+   *   Call once, after the kernel page directory is loaded: the double fault
+   *   task runs on it.
    */
   void InitializeDescriptorTables();
+
+  /**
+   * @brief Sets the stack the processor switches to when something interrupts
+   *        user code.
+   * @param stackTop One past the highest byte of the running thread's kernel
+   *                 stack.
+   */
+  void SetKernelStack(VirtualAddress stackTop);
 
   /**
    * @brief Returns the task state `TR` holds while the kernel runs.

@@ -9,8 +9,8 @@
 #include <Arch/x86/CPU.hpp>
 #include <Arch/x86/i586/DescriptorTables.hpp>
 #include <Arch/x86/i586/Interrupts/Exceptions.hpp>
-#include <Base/Debug.hpp>
-#include <Base/Types.hpp>
+#include <Debug.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   namespace {
@@ -18,10 +18,32 @@ namespace Kernel::Arch::x86 {
      * @brief The interrupt enable flag (`IF`) in `EFLAGS`.
      */
     constexpr UInt32 FlagsInterruptEnable = 1 << 9;
+
+    /**
+     * @brief The emulation flag (`EM`) in `CR0`: floating-point instructions
+     *        raise an exception.
+     */
+    constexpr UInt32 ControlRegister0Emulation = 1 << 2;
+
+    /**
+     * @brief Makes floating-point instructions raise an exception.
+     * @details A thread switch does not save the floating-point registers, so
+     *          programs that used them would change each other's.
+     */
+    void DisableFloatingPoint() {
+      UInt32 value;
+
+      asm volatile("mov %0, cr0" : "=r"(value));
+
+      value |= ControlRegister0Emulation;
+
+      asm volatile("mov cr0, %0" : : "r"(value));
+    }
   }
 
   void InitializeCPU() {
     InitializeDescriptorTables();
+    DisableFloatingPoint();
 
     if constexpr (IsDebugBuild) {
       CheckExceptions();

@@ -8,8 +8,8 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Console/IOutputSink.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   /**

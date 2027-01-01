@@ -9,13 +9,13 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <CPU/CPULocal.hpp>
+#include <LinkedStack.hpp>
 #include <Memory/MemoryZone.hpp>
 #include <Memory/Page.hpp>
 #include <Memory/PageAllocator.hpp>
-#include <Structures/LinkedStack.hpp>
 #include <Sync/Spinlock.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**

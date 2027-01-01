@@ -6,9 +6,9 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Base/Types.hpp>
 #include <Sync/Atomic.hpp>
 #include <Testing/Framework/Test.hpp>
+#include <Types.hpp>
 
 using namespace Kernel;
 

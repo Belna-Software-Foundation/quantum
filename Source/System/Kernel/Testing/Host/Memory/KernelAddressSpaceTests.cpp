@@ -14,87 +14,13 @@
 #include <Memory/KernelAddressSpace.hpp>
 #include <Testing/Framework/Test.hpp>
 #include <Testing/Host/Fakes/FakePageTable.hpp>
+#include <Testing/Host/Memory/KernelSpaceMachine.hpp>
 #include <Testing/Host/Memory/PageAllocatorTesting.hpp>
 
 using namespace Kernel;
 using namespace Kernel::Testing;
 
 namespace {
-  /**
-   * @brief A fake machine with the page allocator, page cache and kernel
-   *        address space set up, as the kernel brings them up.
-   */
-  struct KernelSpaceMachine {
-      /**
-       * @brief The machine's page allocator.
-       */
-      PageAllocator Allocator;
-
-      /**
-       * @brief The page cache in front of @ref Allocator.
-       */
-      PageCache Cache;
-
-      /**
-       * @brief The kernel address space under test.
-       */
-      KernelAddressSpace Space;
-
-      /**
-       * @brief Sets up a PC with the given RAM.
-       * @param memoryBytes The total RAM of the machine, in bytes.
-       * @param directMapBytes Where the direct map ends, in bytes; RAM above
-       *                       it is HighMem. 0 puts all of RAM in the direct
-       *                       map.
-       */
-      explicit KernelSpaceMachine(
-        UInt64 memoryBytes,
-        UInt64 directMapBytes = 0
-      ) {
-        BootMemoryMap map = PersonalComputer(memoryBytes);
-
-        if (directMapBytes != 0) {
-          SetFakeDirectMapEnd(PageFrameNumber(directMapBytes >> PageShift));
-        }
-
-        Allocator.Initialize(map);
-        Cache.Initialize(Allocator);
-        Arch::KernelPageTable.Initialize(Allocator);
-        Space.Initialize(Cache);
-      }
-
-      /**
-       * @brief Drains the page cache and counts the free pages.
-       * @return The pages free in the allocator.
-       */
-      Size FreePages() {
-        Cache.DrainAll();
-
-        return GetTotalFreePages(Allocator);
-      }
-
-      /**
-       * @brief Returns the frame a mapped address maps to.
-       * @param memory The address.
-       * @return Its frame.
-       */
-      PageFrameNumber FrameOf(const void* memory) const {
-        return PageFrameNumber::Containing(
-          Arch::KernelPageTable.Translate(VirtualAddress::FromPointer(memory))
-            .GetValue()
-        );
-      }
-
-      /**
-       * @brief Checks every layer's bookkeeping.
-       */
-      void Verify() const {
-        Space.Verify();
-        Cache.Verify();
-        Allocator.Verify();
-      }
-  };
-
   /**
    * @brief Returns the direct map pointer of a physical address.
    * @param address The address; inside the fake direct map.
@@ -149,6 +75,24 @@ TEST(KernelAddressSpaceLeavesAGuardPageAfterEachRange) {
 
   machine.Space.Free(first);
   machine.Space.Free(second);
+  machine.Verify();
+}
+
+TEST(KernelAddressSpaceKeepsAGuardPageBelowTheFirstRange) {
+  KernelSpaceMachine machine(64 * MiB);
+  VirtualAddress start = Arch::KernelPageTable.GetStart();
+  void* memory = machine.Space.Allocate(PageSize);
+  AddressDescription guard = machine.Space.DescribeAddress(start);
+
+  Expect(VirtualAddress::FromPointer(memory) == start + PageSize);
+  Expect(!Arch::KernelPageTable.Translate(start).HasValue());
+  Expect(guard.Kind == AddressKind::GuardPage);
+  Expect(guard.RangePageCount == 0);
+
+  machine.Space.Free(memory);
+
+  Expect(machine.Space.DescribeAddress(start).Kind == AddressKind::GuardPage);
+
   machine.Verify();
 }
 

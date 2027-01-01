@@ -9,9 +9,9 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Memory/PageCache.hpp>
 #include <Memory/SlabCache.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**

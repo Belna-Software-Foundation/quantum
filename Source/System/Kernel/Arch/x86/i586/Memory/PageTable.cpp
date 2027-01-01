@@ -14,6 +14,7 @@
 #include <Arch/x86/Memory/PhysicalMemory.hpp>
 #include <Memory/PageAllocator.hpp>
 #include <Panic.hpp>
+#include <Utility.hpp>
 
 namespace Kernel::Arch::x86 {
   namespace {
@@ -37,7 +38,7 @@ namespace Kernel::Arch::x86 {
     /**
      * @brief Returns the page table entry that maps an address.
      * @details Panics if `address` is outside the range of `table` or
-     *          @ref PageTable::Initialize has not run.
+     *          @ref PageTable::Prepare was not called for it.
      * @param table The page tables.
      * @param address Any address in their range.
      * @return The entry, reached through the direct map.
@@ -49,7 +50,7 @@ namespace Kernel::Arch::x86 {
       if (!table.Contains(address)) {
         Panic("PageTable: the address is outside the range");
       } else if ((directoryEntry & PagePresent) == 0) {
-        Panic("PageTable: used before Initialize");
+        Panic("PageTable: there is no table for the address");
       } else {
         PhysicalAddress pageTable(directoryEntry & PageAddressMask);
 
@@ -66,35 +67,57 @@ namespace Kernel::Arch::x86 {
   };
 
   void PageTable::Initialize(PageAllocator& allocator) {
-    PageTableEntry* directory = GetDirectory(*this);
-
-    if ((directory[DirectoryIndexOf(Start)] & PagePresent) != 0) {
+    if (Allocator != nullptr) {
       Panic("PageTable::Initialize: called twice");
     } else {
+      Allocator = &allocator;
+
+      if (!Prepare(Start, Size(End - Start) / PageSize)) {
+        Panic("PageTable::Initialize: out of memory for page tables");
+      }
+    }
+  }
+
+  Result<void> PageTable::Prepare(VirtualAddress start, Size pageCount) {
+    VirtualAddress last = start + (pageCount - 1) * PageSize;
+
+    if (!Contains(start) || !Contains(last) || last < start) {
+      Panic("PageTable::Prepare: the pages are outside the range");
+    } else {
+      PageTableEntry* directory = GetDirectory(*this);
+      PageTableEntry flags = PageWritable | PagePresent;
+
+      if (last < KernelVirtualBase) {
+        flags |= PageUser;
+      }
+
       for (
-        Size index = DirectoryIndexOf(Start);
-        index < DirectoryIndexOf(End);
+        Size index = DirectoryIndexOf(start);
+        index <= DirectoryIndexOf(last);
         ++index
       ) {
-        // Page tables are edited through the direct map, so they must come
-        // from below it.
-        Page* page = allocator.AllocatePages(0, MemoryZone::Normal);
+        if ((directory[index] & PagePresent) == 0) {
+          // Page tables are edited through the direct map, so they must come
+          // from below its end.
+          Page* page = Allocator->AllocatePages(0, MemoryZone::Normal);
 
-        if (page == nullptr) {
-          Panic("PageTable::Initialize: out of memory for page tables");
-        } else {
-          PhysicalAddress table = allocator.GetDatabase().GetAddress(*page);
-          PageTableEntry* entries = PhysicalMemory::ToVirtual(table)
-            .ToPointer<PageTableEntry>();
+          if (page == nullptr) {
+            return Result<void>::Failure(Error::OutOfMemory);
+          } else {
+            PhysicalAddress table = Allocator->GetDatabase().GetAddress(*page);
 
-          for (Size entry = 0; entry < EntriesPerTable; ++entry) {
-            entries[entry] = 0;
+            ClearMemory(
+              PhysicalMemory::ToVirtual(table).ToPointer<void>(),
+              PageSize
+            );
+
+            // The entry was not present, so no TLB entry needs flushing.
+            directory[index] = table.GetValue() | flags;
           }
-
-          // The entry was not present, so no TLB entry needs flushing.
-          directory[index] = table.GetValue() | PageWritable | PagePresent;
         }
       }
+
+      return Result<void>::Success();
     }
   }
 
@@ -111,6 +134,11 @@ namespace Kernel::Arch::x86 {
       Panic("PageTable::Map: the address is already mapped");
     } else {
       PageTableEntry flags = PagePresent;
+
+      // User code can access all of the user area, and nothing else.
+      if (address < KernelVirtualBase) {
+        flags |= PageUser;
+      }
 
       if (options.Writable) {
         flags |= PageWritable;
@@ -140,17 +168,30 @@ namespace Kernel::Arch::x86 {
   }
 
   Result<PhysicalAddress> PageTable::Translate(VirtualAddress address) const {
-    PageTableEntry entry = GetEntry(*this, address);
+    PageTableEntry directoryEntry =
+      GetDirectory(*this)[DirectoryIndexOf(address)];
 
-    if ((entry & PagePresent) == 0) {
+    if (Contains(address) && (directoryEntry & PagePresent) == 0) {
       return Result<PhysicalAddress>::Failure(Error::NotFound);
     } else {
-      PhysicalAddress page(entry & PageAddressMask);
+      PageTableEntry entry = GetEntry(*this, address);
 
-      return Result<PhysicalAddress>::Success(
-        page + (address.GetValue() & (PageSize - 1))
-      );
+      if ((entry & PagePresent) == 0) {
+        return Result<PhysicalAddress>::Failure(Error::NotFound);
+      } else {
+        PhysicalAddress page(entry & PageAddressMask);
+
+        return Result<PhysicalAddress>::Success(
+          page + (address.GetValue() & (PageSize - 1))
+        );
+      }
     }
+  }
+
+  bool PageTable::IsWritable(VirtualAddress address) const {
+    return
+      Translate(address).HasValue() &&
+      (GetEntry(*this, address) & PageWritable) != 0;
   }
 
   PhysicalAddress PageTable::GetRootAddress() const {

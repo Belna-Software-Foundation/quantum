@@ -12,6 +12,7 @@
 #include <Arch/x86/Interrupts/InterruptController.hpp>
 #include <Interrupts/InterruptDispatcher.hpp>
 #include <Panic.hpp>
+#include <Threads/Scheduler.hpp>
 
 namespace Kernel::Arch::x86 {
   InterruptController KernelInterruptController;
@@ -31,6 +32,7 @@ namespace Kernel::Arch::x86 {
 
   void InterruptController::HandleInterrupt(UInt32 line) {
     KernelInterrupts.Dispatch(line);
+    KernelScheduler.HandleInterruptEnd();
   }
 
   void InterruptController::SetLineMasked(UInt32 line, bool masked) {

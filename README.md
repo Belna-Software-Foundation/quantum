@@ -5,8 +5,9 @@ Media-first, capability-based, and built clean-slate with no Linux or BSD
 baggage.
 
 It is at an early stage. Today it is a kernel for 32-bit x86 (Pentium and
-later) that boots through GRUB, sets up memory management, interrupts and a
-clock, reports what it found over the serial port, and halts.
+later) that boots through GRUB, sets up memory management, interrupts, a clock
+and threads, reports what it found, loads and runs a first program in user mode,
+and shows what you type on the keyboard.
 
 ## Requirements
 
@@ -45,6 +46,10 @@ Scripts/Build.sh --all           # both presets
 Scripts/Build.sh --clean         # delete the preset's build and start over
 ```
 
+The image also holds the files in `Source/System/Boot/Files/`, which GRUB loads
+together with the kernel. Programs can read them. Add your own, but keep
+`Welcome.txt`, which the first program shows.
+
 Debug builds include extra checks, such as detecting memory that is freed
 twice, and test parts of the kernel during boot.
 
@@ -55,28 +60,64 @@ cmake --preset i586-Debug
 cmake --build --preset i586-Debug
 ```
 
+## Writing a program
+
+A program is a folder in `Source/System/Programs/`, listed in the
+`CMakeLists.txt` there. `Hello` is an example. It needs a `CMakeLists.txt` with
+one line:
+
+```cmake
+AddProgram(NAME Greeter SOURCES Main.cpp)
+```
+
+and a `Main` function, which gets a console to write to and a folder with files
+to read:
+
+```cpp
+#include <Program.hpp>
+
+UInt32 Main(Runtime::StartingObjects& objects) {
+  return objects.Console.Write("Good morning!\n") ? 0 : 1;
+}
+```
+
+The build puts it in the image as `/Programs/Greeter`. Programs can't start
+other programs yet: the kernel runs `/Programs/Hello`, whose path is in
+`Source/System/Kernel/Main.cpp`. There is no C or C++ standard library.
+Programs use the Runtime kit in `Source/System/Runtime/` and the kernel's
+`Lib/` headers.
+
 ## Running
 
 ```sh
 Scripts/Run.sh
 ```
 
-This builds `i586-Debug` and boots it in QEMU. The kernel writes to the serial
-port, which is connected to your terminal; the QEMU window shows only GRUB. A
-successful boot looks like this, with slightly different numbers:
+This builds `i586-Debug` and boots it in QEMU. The kernel writes to the screen
+in the QEMU window, and to the serial port, which is connected to your terminal.
+A successful boot looks like this, with slightly different numbers:
 
 ```text
-Quantum
 Memory: DMA 15252 KiB free of 15252 KiB
 Memory: Normal 113508 KiB free of 113792 KiB
 Memory: HighMem 0 KiB free of 0 KiB
 Memory: mapping area 258048 KiB free
 Clock: 1000 Hz, 12 ms since the timer started
 Interrupts: 13 timer, 0 unhandled
+Files: 2 from the bootloader, 20 KiB
+Hello from user mode!
+Welcome to Quantum!
+This text is from a file in the boot archive.
+Program "Hello" exited with code 0
+Keyboard: ready, type something
 ```
 
-The kernel then halts, but QEMU stays open. Close its window or press Ctrl-C in
-the terminal to stop it.
+Click into the QEMU window and type: the text appears there and in the terminal.
+Keys that type nothing appear by name, such as `[Page Up]`. If QEMU has captured
+the mouse, Ctrl-Alt-G releases it. What you type in the terminal does not reach
+the kernel.
+
+Close the window or press Ctrl-C in the terminal to stop QEMU.
 
 ```sh
 Scripts/Run.sh i586-Release      # boot the optimized build
@@ -141,7 +182,9 @@ Every script explains its options at the top of its file; `Scripts/Build.sh` and
 | `Source/System/Kernel/` | The kernel |
 | `Source/System/Kernel/Arch/` | Code for a specific processor architecture |
 | `Source/System/Kernel/Testing/` | The tests and their framework |
-| `Source/System/Boot/` | GRUB configuration and the bootable ISO |
+| `Source/System/Programs/` | The programs |
+| `Source/System/Runtime/` | The library that every program uses |
+| `Source/System/Boot/` | GRUB configuration, the bootable ISO and the files in it |
 | `Scripts/` | Build, run and test scripts |
 | `Docs/CodingStyle.md` | The coding style; read it before changing code |
 

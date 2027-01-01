@@ -8,123 +8,149 @@
  */
 
 #include <Memory/VirtualRangeAllocator.hpp>
+#include <New.hpp>
 #include <Panic.hpp>
 #include <Sync/SpinlockGuard.hpp>
 
 namespace Kernel {
+  namespace {
+    /**
+     * @brief Counts the pages between two addresses.
+     * @param start The lower address.
+     * @param end The higher address.
+     * @return The number of pages.
+     */
+    Size CountPages(VirtualAddress start, VirtualAddress end) {
+      return Size(end - start) / PageSize;
+    }
+  }
+
+  Size VirtualRangeAllocator::RangeRecord::GetGapBefore() const {
+    return Left == nullptr ? 0 : CountPages(Left->LastEnd, Range.Start);
+  }
+
+  Size VirtualRangeAllocator::RangeRecord::GetGapAfter() const {
+    return Right == nullptr
+      ? 0
+      : CountPages(Range.GetEnd(), Right->FirstStart);
+  }
+
+  void VirtualRangeAllocator::RangeRecord::Update() {
+    Size gaps[] = {
+      Left == nullptr ? 0 : Left->LargestGap,
+      GetGapBefore(),
+      GetGapAfter(),
+      Right == nullptr ? 0 : Right->LargestGap
+    };
+
+    FirstStart = Left == nullptr ? Range.Start : Left->FirstStart;
+    LastEnd = Right == nullptr ? Range.GetEnd() : Right->LastEnd;
+    LargestGap = 0;
+
+    for (Size gap : gaps) {
+      LargestGap = gap > LargestGap ? gap : LargestGap;
+    }
+  }
+
   void VirtualRangeAllocator::Initialize(
     VirtualAddress start,
     Size pageCount,
-    UInt32* bitmaps
+    SlabCache& recordCache
   ) {
-    Size words = GetBitmapWordCount(pageCount);
-
     if (!start.IsAligned(PageSize)) {
       Panic("VirtualRangeAllocator: the span is not page-aligned");
+    } else if (recordCache.GetObjectSize() < RecordSize) {
+      Panic("VirtualRangeAllocator: the records do not fit in the cache");
     } else {
       Start = start;
       PageCount = pageCount;
-      Used = Bitmap(bitmaps);
-      Ends = Bitmap(bitmaps + words);
       FreePageCount = pageCount;
-
-      Used.ClearAll(pageCount);
-      Ends.ClearAll(pageCount);
+      RecordCache = &recordCache;
     }
   }
 
   Result<VirtualAddress> VirtualRangeAllocator::Allocate(Size pageCount) {
     SpinlockGuard guard(Lock);
-    Size page = 0;
-    Size run = 0;
 
     if (pageCount == 0) {
       return Result<VirtualAddress>::Failure(Error::InvalidArgument);
-    } else if (pageCount > FreePageCount) {
-      return Result<VirtualAddress>::Failure(Error::OutOfMemory);
     } else {
-      while (page < PageCount) {
-        // Skip words whose pages are all in use.
-        if (page % Bitmap::BitsPerWord == 0 && Used.IsWordFull(page)) {
-          page += Bitmap::BitsPerWord;
-          run = 0;
-        } else if (Used.IsSet(page)) {
-          ++page;
-          run = 0;
-        } else if (++run < pageCount) {
-          ++page;
+      Result<VirtualAddress> gap = FindGap(pageCount);
+
+      if (gap) {
+        void* memory = RecordCache->Allocate();
+
+        if (memory == nullptr) {
+          return Result<VirtualAddress>::Failure(Error::OutOfMemory);
         } else {
-          Size first = page + 1 - pageCount;
+          auto* record = new (memory) RangeRecord;
 
-          for (Size index = first; index <= page; ++index) {
-            Used.Set(index);
-          }
+          record->Range = {
+            .Start = gap.GetValue(),
+            .PageCount = pageCount
+          };
 
-          Ends.Set(page);
+          Records.Add(*record);
+
           FreePageCount -= pageCount;
-
-          return Result<VirtualAddress>::Success(Start + first * PageSize);
         }
       }
 
-      return Result<VirtualAddress>::Failure(Error::OutOfMemory);
+      return gap;
     }
   }
 
   Size VirtualRangeAllocator::Free(VirtualAddress start) {
     SpinlockGuard guard(Lock);
-    Size first = IndexOfRangeStart(start);
-    Size count = CountRangePages(first);
+    RangeRecord& record = GetRecord(start);
+    Size pageCount = record.Range.PageCount;
 
-    for (Size index = first; index < first + count; ++index) {
-      Used.Clear(index);
-    }
+    Records.Remove(record);
+    RecordCache->Free(&record);
 
-    Ends.Clear(first + count - 1);
-    FreePageCount += count;
+    FreePageCount += pageCount;
 
-    return count;
+    return pageCount;
   }
 
   Size VirtualRangeAllocator::GetRangePageCount(VirtualAddress start) const {
     SpinlockGuard guard(Lock);
 
-    return CountRangePages(IndexOfRangeStart(start));
+    return GetRecord(start).Range.PageCount;
   }
 
   Result<VirtualRange> VirtualRangeAllocator::FindRange(
     VirtualAddress address
   ) const {
-    if (!Contains(address)) {
+    SpinlockGuard guard(Lock);
+    const RangeRecord* record = FindRecord(address);
+
+    if (record == nullptr || record->Range.GetEnd() <= address) {
       return Result<VirtualRange>::Failure(Error::NotFound);
     } else {
-      Size first = Size(address - Start) / PageSize;
-
-      if (!Used.IsSet(first)) {
-        return Result<VirtualRange>::Failure(Error::NotFound);
-      } else {
-        // Walk back to the page after a free page or after another range's
-        // end.
-        while (
-          first > 0 &&
-          Used.IsSet(first - 1) &&
-          !Ends.IsSet(first - 1)
-        ) {
-          --first;
-        }
-
-        VirtualRange range {
-          .Start = Start + first * PageSize,
-          .PageCount = CountRangePages(first)
-        };
-
-        return Result<VirtualRange>::Success(range);
-      }
+      return Result<VirtualRange>::Success(record->Range);
     }
   }
 
+  Result<VirtualRange> VirtualRangeAllocator::FindNextRange(
+    VirtualAddress address
+  ) const {
+    SpinlockGuard guard(Lock);
+    const RangeRecord* record = FindRecord(address);
+
+    if (record == nullptr) {
+      record = Records.GetFirst();
+    } else if (record->Range.Start != address) {
+      record = Records.GetNext(*record);
+    }
+
+    return record == nullptr
+      ? Result<VirtualRange>::Failure(Error::NotFound)
+      : Result<VirtualRange>::Success(record->Range);
+  }
+
   bool VirtualRangeAllocator::Contains(VirtualAddress address) const {
-    return Start <= address && Size(address - Start) / PageSize < PageCount;
+    return Start <= address && CountPages(Start, address) < PageCount;
   }
 
   Size VirtualRangeAllocator::GetFreePageCount() const {
@@ -135,57 +161,110 @@ namespace Kernel {
 
   void VirtualRangeAllocator::Verify() const {
     SpinlockGuard guard(Lock);
-    Size freePages = 0;
 
-    for (Size page = 0; page < PageCount; ++page) {
-      bool used = Used.IsSet(page);
-      bool end = Ends.IsSet(page);
-
-      if (end && !used) {
-        Panic("VirtualRangeAllocator::Verify: a range ends on a free page");
-      } else if (
-        used &&
-        !end && (
-          page + 1 == PageCount || !Used.IsSet(page + 1)
-        )
-      ) {
-        Panic("VirtualRangeAllocator::Verify: a range has no end");
-      } else if (!used) {
-        ++freePages;
-      }
-    }
-
-    if (freePages != FreePageCount) {
-      Panic("VirtualRangeAllocator::Verify: the free page count is wrong");
-    }
-  }
-
-  Size VirtualRangeAllocator::IndexOfRangeStart(VirtualAddress start) const {
-    if (!Contains(start) || !start.IsAligned(PageSize)) {
-      Panic("VirtualRangeAllocator: the address is not a page of the span");
+    if (!Records.IsValid()) {
+      Panic("VirtualRangeAllocator::Verify: the tree of records is damaged");
     } else {
-      Size page = Size(start - Start) / PageSize;
+      VirtualAddress previousEnd = Start;
+      Size usedPages = 0;
 
-      // A range starts after a free page or after the end of another range.
-      if (
-        !Used.IsSet(page) || (
-          page > 0 && Used.IsSet(page - 1) && !Ends.IsSet(page - 1)
-        )
+      for (
+        const RangeRecord* record = Records.GetFirst();
+        record != nullptr;
+        record = Records.GetNext(*record)
       ) {
-        Panic("VirtualRangeAllocator: the address does not start a range");
-      } else {
-        return page;
+        RangeRecord expected = *record;
+
+        expected.Update();
+
+        if (
+          record->Range.PageCount == 0 ||
+          !record->Range.Start.IsAligned(PageSize) ||
+          !Contains(record->Range.GetEnd() - 1)
+        ) {
+          Panic("VirtualRangeAllocator::Verify: a range is not in the span");
+        } else if (record->Range.Start < previousEnd) {
+          Panic("VirtualRangeAllocator::Verify: two ranges overlap");
+        } else if (
+          record->FirstStart != expected.FirstStart ||
+          record->LastEnd != expected.LastEnd ||
+          record->LargestGap != expected.LargestGap
+        ) {
+          Panic("VirtualRangeAllocator::Verify: a record's summary is wrong");
+        } else {
+          previousEnd = record->Range.GetEnd();
+          usedPages += record->Range.PageCount;
+        }
+      }
+
+      if (usedPages + FreePageCount != PageCount) {
+        Panic("VirtualRangeAllocator::Verify: the free page count is wrong");
       }
     }
   }
 
-  Size VirtualRangeAllocator::CountRangePages(Size first) const {
-    Size last = first;
+  Result<VirtualAddress> VirtualRangeAllocator::FindGap(Size pageCount) const {
+    const RangeRecord* record = Records.GetRoot();
 
-    while (!Ends.IsSet(last)) {
-      ++last;
+    // The gaps at the ends of the span are not between two ranges, so no
+    // record counts them.
+    if (
+      record == nullptr ||
+      CountPages(Start, record->FirstStart) >= pageCount
+    ) {
+      return pageCount <= FreePageCount
+        ? Result<VirtualAddress>::Success(Start)
+        : Result<VirtualAddress>::Failure(Error::OutOfMemory);
+    } else if (record->LargestGap < pageCount) {
+      Size usedEnd = CountPages(Start, record->LastEnd);
+
+      return pageCount <= PageCount - usedEnd
+        ? Result<VirtualAddress>::Success(record->LastEnd)
+        : Result<VirtualAddress>::Failure(Error::OutOfMemory);
+    } else {
+      // Go down to the lowest gap that is large enough. The summaries promise
+      // that there is one below each record on the way.
+      while (true) {
+        if (record->Left != nullptr && record->Left->LargestGap >= pageCount) {
+          record = record->Left;
+        } else if (record->GetGapBefore() >= pageCount) {
+          return Result<VirtualAddress>::Success(record->Left->LastEnd);
+        } else if (record->GetGapAfter() >= pageCount) {
+          return Result<VirtualAddress>::Success(record->Range.GetEnd());
+        } else {
+          record = record->Right;
+        }
+      }
+    }
+  }
+
+  VirtualRangeAllocator::RangeRecord* VirtualRangeAllocator::FindRecord(
+    VirtualAddress address
+  ) const {
+    RangeRecord* record = Records.GetRoot();
+    RangeRecord* found = nullptr;
+
+    while (record != nullptr) {
+      if (address < record->Range.Start) {
+        record = record->Left;
+      } else {
+        found = record;
+        record = record->Right;
+      }
     }
 
-    return last - first + 1;
+    return found;
+  }
+
+  VirtualRangeAllocator::RangeRecord& VirtualRangeAllocator::GetRecord(
+    VirtualAddress start
+  ) const {
+    RangeRecord* record = FindRecord(start);
+
+    if (record == nullptr || record->Range.Start != start) {
+      Panic("VirtualRangeAllocator: the address does not start a range");
+    } else {
+      return *record;
+    }
   }
 }

@@ -8,9 +8,9 @@
  */
 
 #include <Arch.hpp>
-#include <Base/Debug.hpp>
-#include <Base/New.hpp>
+#include <Debug.hpp>
 #include <Memory/SlabCache.hpp>
+#include <New.hpp>
 #include <Panic.hpp>
 #include <Sync/Atomic.hpp>
 #include <Sync/SpinlockGuard.hpp>

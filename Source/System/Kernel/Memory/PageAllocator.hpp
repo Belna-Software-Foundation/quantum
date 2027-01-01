@@ -9,14 +9,14 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <LinkedList.hpp>
 #include <Memory/BootMemoryMap.hpp>
 #include <Memory/MemoryZone.hpp>
 #include <Memory/Page.hpp>
 #include <Memory/PageFrameDatabase.hpp>
 #include <Memory/Types.hpp>
-#include <Structures/LinkedList.hpp>
 #include <Sync/Spinlock.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**

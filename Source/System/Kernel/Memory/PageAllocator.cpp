@@ -8,8 +8,8 @@
  */
 
 #include <Arch.hpp>
-#include <Base/New.hpp>
 #include <Memory/PageAllocator.hpp>
+#include <New.hpp>
 #include <Panic.hpp>
 #include <Sync/SpinlockGuard.hpp>
 

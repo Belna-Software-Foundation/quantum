@@ -14,13 +14,18 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Testing {
   /**
    * @brief The size of the fake mapping area, in bytes.
    */
   inline constexpr Size FakeMappingAreaSize = 64 * 1024 * 1024;
+
+  /**
+   * @brief The size of the area each fake user address space has, in bytes.
+   */
+  inline constexpr Size FakeUserAreaSize = 64 * 1024 * 1024;
 
   /**
    * @brief Unmaps every page of the fake mapping area.

@@ -10,6 +10,6 @@ InlayHints:
 # The host tests are a separate CMake project built for the host, with the
 # standard library; Scripts/Test.sh configures it.
 If:
-  PathMatch: Source/System/Kernel/Tests/.*
+  PathMatch: Source/System/Kernel/Testing/.*
 CompileFlags:
-  CompilationDatabase: Build/Tests/host-64
+  CompilationDatabase: Build/Testing/host-64

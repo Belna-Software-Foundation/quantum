@@ -15,9 +15,12 @@
 
 #include <Arch.hpp>
 #include <Console/OutputBuffer.hpp>
+#include <Sync/InterruptGuard.hpp>
 #include <Testing/Framework/Test.hpp>
+#include <Testing/Host/Threads/SchedulerMachine.hpp>
 
 using namespace Kernel;
+using namespace Kernel::Testing;
 
 namespace {
   /**
@@ -63,6 +66,35 @@ namespace {
        * @brief Whether interrupts were enabled at the last character.
        */
       bool InterruptsWereEnabled = false;
+  };
+
+  /**
+   * @brief A sink so slow that a timer interrupt arrives at every character.
+   */
+  class SlowSink final : public IOutputSink {
+    public:
+      /**
+       * @brief Creates the sink.
+       * @param machine The machine whose timer interrupts it.
+       */
+      explicit SlowSink(SchedulerMachine& machine) : Machine(machine) {}
+
+      void Put(char character) override {
+        Machine.Tick();
+
+        Text += character;
+      }
+
+      /**
+       * @brief The text received.
+       */
+      std::string Text;
+
+    private:
+      /**
+       * @brief The machine whose timer interrupts the sink.
+       */
+      SchedulerMachine& Machine;
   };
 
   /**
@@ -287,4 +319,60 @@ TEST(OutputBufferKeepsMessagesFromThreadsWhole) {
   }
 
   Expect(received == Size(ThreadCount) * MessagesPerThread);
+}
+
+TEST(OutputBufferMakesThreadsWaitForASlowSink) {
+  SchedulerMachine machine;
+  auto buffer = std::make_unique<OutputBuffer>();
+  SlowSink sink(machine);
+  std::string message(99, 'x');
+  Size lost = 0;
+  FunctionWork work([&] {
+    for (int number = 0; number < 1000; ++number) {
+      lost += Write(*buffer, message + "\n");
+    }
+  });
+  Thread first("First", work);
+  Thread second("Second", work);
+
+  machine.Boot();
+
+  Expect(buffer->AddSink(sink) == 0);
+
+  Assert(machine.Threads.Start(first).HasValue());
+  Assert(machine.Threads.Start(second).HasValue());
+
+  machine.Threads.Join(first);
+  machine.Threads.Join(second);
+
+  Expect(lost == 0);
+  Expect(sink.Text.size() == 2000 * (message.size() + 1));
+
+  std::istringstream lines(sink.Text);
+  std::string line;
+
+  while (std::getline(lines, line)) {
+    Expect(line == message);
+  }
+}
+
+TEST(OutputBufferDoesNotWaitWithInterruptsDisabled) {
+  SchedulerMachine machine;
+  auto buffer = std::make_unique<OutputBuffer>();
+  RecordingSink sink;
+  std::string half(OutputBuffer::WaitThreshold, 'x');
+
+  machine.Boot();
+
+  Expect(buffer->AddSink(sink) == 0);
+
+  sink.Action = [&] {
+    InterruptGuard guard;
+
+    Expect(Write(*buffer, half) == 0);
+    Expect(Write(*buffer, "[interrupt]") == 0);
+  };
+
+  Expect(Write(*buffer, "!") == 0);
+  Expect(sink.Text == "!" + half + "[interrupt]");
 }

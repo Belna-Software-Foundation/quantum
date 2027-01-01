@@ -10,8 +10,8 @@
 #pragma once
 
 #include <Arch.hpp>
-#include <Base/Types.hpp>
 #include <CPU/PerCPU.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -34,9 +34,12 @@ namespace Kernel {
       /**
        * @brief Returns the copy of the processor this code is running on.
        * @details
-       *   Safe while nothing can move this thread to another processor between
-       *   reading the processor's index and locking the copy. Once the
-       *   scheduler preempts kernel code, disable preemption around this.
+       *   With interrupts enabled, the thread can lose the processor at any
+       *   time, and may later continue on another one. The copy is then no
+       *   longer the current processor's, and other threads may use it too. So
+       *   either disable interrupts before the call, for as long as the copy is
+       *   used, or give each copy a lock and take it: the copy may then be
+       *   another processor's, which only costs time.
        * @return The current processor's copy.
        */
       [[nodiscard]] ValueType& GetCurrent() {

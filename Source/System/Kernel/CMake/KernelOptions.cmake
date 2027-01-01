@@ -7,9 +7,14 @@ add_library(KernelOptions INTERFACE)
 target_compile_features(KernelOptions INTERFACE cxx_std_20)
 
 # The kernel is its own codebase: includes are rooted at its folder, e.g.
-# #include <Memory/PageAllocator.hpp>.
+# #include <Memory/PageAllocator.hpp>. Lib/ is an include root as well, since
+# nearly every file uses it: #include <Types.hpp>.
 cmake_path(SET KernelDirectory NORMALIZE ${CMAKE_CURRENT_LIST_DIR}/..)
-target_include_directories(KernelOptions INTERFACE ${KernelDirectory})
+target_include_directories(
+  KernelOptions INTERFACE
+  ${KernelDirectory}
+  ${KernelDirectory}/Lib
+)
 
 # QUANTUM_ARCH_<FAMILY> (QUANTUM_ARCH_X86) selects the arch in Arch.hpp;
 # QUANTUM_ARCH_<VARIANT> (QUANTUM_ARCH_I586) selects the variant within it.
@@ -21,7 +26,7 @@ target_compile_definitions(
   QUANTUM_ARCH_${ArchitectureUpper}
 )
 
-# Debug builds add the checks in Base/Debug.hpp.
+# Debug builds add the checks in Lib/Debug.hpp.
 target_compile_definitions(
   KernelOptions INTERFACE
   $<$<CONFIG:Debug>:QUANTUM_DEBUG>
@@ -34,6 +39,7 @@ target_compile_options(
     -fno-builtin
     -fno-exceptions
     -fno-rtti
+    -fno-c++-static-destructors  # Globals live as long as the kernel runs.
     -fno-threadsafe-statics
     -nostdinc++
     -nostdlibinc

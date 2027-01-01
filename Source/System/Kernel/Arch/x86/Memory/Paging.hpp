@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include <Base/Macros.hpp>
+#include <Macros.hpp>
 #include <Memory/Types.hpp>
 
 namespace Kernel::Arch::x86 {
@@ -20,6 +20,18 @@ namespace Kernel::Arch::x86 {
    */
   Q_ALWAYS_INLINE void LoadPageDirectory(PhysicalAddress directory) {
     asm volatile("mov cr3, %0" : : "r"(directory.GetValue()) : "memory");
+  }
+
+  /**
+   * @brief Returns the current page directory, from `CR3`.
+   * @return The physical address of the page directory.
+   */
+  [[nodiscard]] Q_ALWAYS_INLINE PhysicalAddress GetPageDirectory() {
+    UIntPtr directory;
+
+    asm volatile("mov %0, cr3" : "=r"(directory));
+
+    return PhysicalAddress(directory);
   }
 
   /**

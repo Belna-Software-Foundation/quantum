@@ -21,19 +21,25 @@ namespace Kernel {
     VirtualAddress address
   ) const {
     AddressDescription description;
-    Result<VirtualRange> range = Ranges.FindRange(address);
 
-    if (range) {
-      VirtualRange found = range.GetValue();
-      VirtualAddress guard = found.Start + (found.PageCount - 1) * PageSize;
+    if (!Ranges.Contains(address)) {
+      description.Kind = AddressKind::Outside;
+    } else if (Ranges.IsBusy()) {
+      description.Kind = AddressKind::Unknown;
+    } else {
+      Result<VirtualRange> range = Ranges.FindRange(address);
 
-      description.Kind = guard <= address
-        ? AddressKind::GuardPage
-        : AddressKind::Mapped;
-      description.RangeStart = found.Start;
-      description.RangePageCount = found.PageCount - 1;
-    } else if (Ranges.Contains(address)) {
-      description.Kind = AddressKind::Unused;
+      if (!range) {
+        description.Kind = AddressKind::Unused;
+      } else {
+        VirtualRange found = range.GetValue();
+
+        description.Kind = found.GetEnd() - PageSize <= address
+          ? AddressKind::GuardPage
+          : AddressKind::Mapped;
+        description.RangeStart = found.Start;
+        description.RangePageCount = found.PageCount - 1;
+      }
     }
 
     return description;
@@ -43,33 +49,53 @@ namespace Kernel {
     Ranges.Verify();
   }
 
-  void AddressSpace::Initialize(Arch::PageTable& table, PageCache& pageCache) {
-    VirtualAddress start = table.GetStart();
-    Size pageCount = Size(table.GetEnd() - start) / PageSize;
-    Size bitmapBytes = 2 *
-      VirtualRangeAllocator::GetBitmapWordCount(pageCount) *
-      sizeof(UInt32);
-    PageAllocator& allocator = pageCache.GetAllocator();
+  void AddressSpace::Activate() const {
+    Table->Activate();
+  }
 
-    // The bookkeeping is reached through the direct map, so it must come
-    // from below it.
-    Page* block = allocator.AllocatePages(
-      PageAllocator::GetOrder(GetPageCount(bitmapBytes)),
-      MemoryZone::Normal
+  Result<void> AddressSpace::Initialize(
+    Arch::PageTable& table,
+    PageCache& pageCache,
+    SlabCache& recordCache
+  ) {
+    VirtualAddress start = table.GetStart();
+
+    Ranges.Initialize(
+      start,
+      Size(table.GetEnd() - start) / PageSize,
+      recordCache
     );
 
-    if (block == nullptr) {
-      Panic("AddressSpace: out of memory for the bookkeeping");
-    } else {
-      PhysicalAddress bitmaps = allocator.GetDatabase().GetAddress(*block);
+    // Something else may be mapped just below the address space. Take its
+    // first page for good, as the guard page of an empty range.
+    Result<VirtualAddress> guard = Ranges.Allocate(1);
 
+    if (!guard) {
+      return Result<void>::Failure(guard.GetError());
+    } else {
       Table = &table;
       Pages = &pageCache;
-      Ranges.Initialize(
-        start,
-        pageCount,
-        Arch::PhysicalMemory::ToVirtual(bitmaps).ToPointer<UInt32>()
-      );
+
+      return Result<void>::Success();
+    }
+  }
+
+  void AddressSpace::Destroy() {
+    if (Table != nullptr) {
+      // The first page is a guard page only, with nothing mapped.
+      VirtualAddress start = Table->GetStart();
+
+      while (
+        Result<VirtualRange> found = Ranges.FindNextRange(start + PageSize)
+      ) {
+        VirtualRange range = found.GetValue();
+
+        FreeRange(range.Start, range.PageCount - 1);
+      }
+
+      Release(start);
+
+      Table = nullptr;
     }
   }
 
@@ -79,7 +105,19 @@ namespace Kernel {
         pageCount == 0 ? Error::InvalidArgument : Error::OutOfMemory
       );
     } else {
-      return Ranges.Allocate(pageCount + 1);
+      Result<VirtualAddress> range = Ranges.Allocate(pageCount + 1);
+
+      if (range) {
+        Result<void> prepared = Table->Prepare(range.GetValue(), pageCount);
+
+        if (!prepared) {
+          Ranges.Free(range.GetValue());
+
+          return Result<VirtualAddress>::Failure(prepared.GetError());
+        }
+      }
+
+      return range;
     }
   }
 
@@ -87,8 +125,55 @@ namespace Kernel {
     Ranges.Free(start);
   }
 
+  void AddressSpace::FreeRange(VirtualAddress start, Size pageCount) {
+    for (Size index = 0; index < pageCount; ++index) {
+      VirtualAddress address = start + index * PageSize;
+      Page* page = GetMappedPage(address);
+
+      if (page == nullptr || !Owns(*page)) {
+        Panic("AddressSpace: an allocation maps a foreign page");
+      } else {
+        UnmapFrame(address);
+
+        page->Owner = nullptr;
+
+        Pages->FreePage(page);
+      }
+    }
+
+    Release(start);
+  }
+
   bool AddressSpace::Contains(VirtualAddress address) const {
     return Ranges.Contains(address);
+  }
+
+  Result<Size> AddressSpace::FindMappedPageCount(VirtualAddress start) const {
+    Result<VirtualRange> range = Ranges.FindRange(start);
+
+    // A range of one page is only the guard page at the start of the address
+    // space.
+    if (
+      !range ||
+      range.GetValue().Start != start ||
+      range.GetValue().PageCount == 1
+    ) {
+      return Result<Size>::Failure(Error::NotFound);
+    } else {
+      return Result<Size>::Success(range.GetValue().PageCount - 1);
+    }
+  }
+
+  Size AddressSpace::CountMappedBytes(VirtualAddress address) const {
+    Result<VirtualRange> range = Ranges.FindRange(address);
+
+    if (!range) {
+      return 0;
+    } else {
+      VirtualAddress guard = range.GetValue().GetEnd() - PageSize;
+
+      return address < guard ? Size(guard - address) : 0;
+    }
   }
 
   Size AddressSpace::GetMappedPageCount(VirtualAddress start) const {

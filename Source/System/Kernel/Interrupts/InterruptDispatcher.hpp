@@ -9,8 +9,8 @@
 #pragma once
 
 #include <Arch.hpp>
-#include <Base/Types.hpp>
 #include <Interrupts/IInterruptHandler.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**

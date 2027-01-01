@@ -6,16 +6,18 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <atomic>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include <Arch.hpp>
 #include <Interrupts/InterruptDispatcher.hpp>
 #include <Testing/Framework/Test.hpp>
+#include <Testing/Host/Threads/SchedulerMachine.hpp>
 #include <Time/Clock.hpp>
 
 using namespace Kernel;
+using namespace Kernel::Testing;
 
 TEST(ClockCountsTicksAsMilliseconds) {
   Clock clock;
@@ -84,24 +86,104 @@ TEST(ClockStartCountsTheTimersInterrupts) {
 }
 
 TEST(ClockSleepWaitsForEnoughTicks) {
+  SchedulerMachine machine;
   Clock clock;
-  std::atomic<bool> done = false;
-  std::thread ticker([&] {
-    while (!done) {
-      clock.Tick();
-      std::this_thread::yield();
-    }
+
+  machine.Boot();
+  machine.SetIdleInterrupt([&] {
+    clock.Tick();
   });
+
   UInt64 before = clock.GetMilliseconds();
 
-  Arch::EnableInterrupts();
   clock.Sleep(5);
 
   // A tick may be partly over when the wait starts, so it takes one more.
-  Expect(clock.GetMilliseconds() - before >= 6);
+  Expect(clock.GetMilliseconds() - before == 6);
 
-  done = true;
-  ticker.join();
+  clock.Sleep(0);
+
+  Expect(clock.GetMilliseconds() - before == 7);
+}
+
+TEST(ClockSleepLetsOtherThreadsRun) {
+  SchedulerMachine machine;
+  Clock clock;
+  int rounds = 0;
+  FunctionWork work([&] {
+    for (; rounds < 10; ++rounds) {
+      machine.Threads.Yield();
+    }
+  });
+  Thread busy("Busy", work);
+
+  machine.Boot();
+  machine.SetIdleInterrupt([&] {
+    clock.Tick();
+  });
+
+  Assert(machine.Threads.Start(busy).HasValue());
+
+  clock.Sleep(1);
+
+  // The processor idles, and so ticks here, only once the other is done.
+  Expect(rounds == 10);
+  Expect(busy.IsFinished());
+}
+
+TEST(ClockWakesSleepersInTheOrderTheirTimeComes) {
+  SchedulerMachine machine;
+  Clock clock;
+  std::string order;
+  FunctionWork longWork([&] {
+    clock.Sleep(30);
+
+    order += 'l';
+  });
+  FunctionWork shortWork([&] {
+    clock.Sleep(10);
+
+    order += 's';
+  });
+  FunctionWork middleWork([&] {
+    clock.Sleep(20);
+
+    order += 'm';
+  });
+  FunctionWork alsoMiddleWork([&] {
+    clock.Sleep(20);
+
+    order += 'n';
+  });
+  Thread threads[] = {
+    {"Long", longWork},
+    {"Short", shortWork},
+    {"Middle", middleWork},
+    {"Also middle", alsoMiddleWork}
+  };
+
+  machine.Boot();
+  machine.SetIdleInterrupt([&] {
+    clock.Tick();
+  });
+
+  for (Thread& thread : threads) {
+    Assert(machine.Threads.Start(thread).HasValue());
+  }
+
+  for (Thread& thread : threads) {
+    machine.Threads.Join(thread);
+  }
+
+  Expect(order == "smnl");
+  Expect(clock.GetMilliseconds() == 31);
+}
+
+TEST(ClockSleepPanicsBeforeTheSchedulerStarts) {
+  SchedulerMachine machine;
+  Clock clock;
+
+  ExpectPanic(clock.Sleep(1));
 }
 
 TEST(ClockSleepPanicsWithInterruptsDisabled) {

@@ -10,8 +10,8 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
-#include <Base/TypeTraits.hpp>
+#include <Types.hpp>
+#include <TypeTraits.hpp>
 
 namespace Kernel {
   /**

@@ -8,9 +8,11 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
+  class Thread;
+
   /**
    * @brief Per-CPU arrays are sized for this many processors.
    */
@@ -25,5 +27,11 @@ namespace Kernel {
        * @brief This processor's index in per-CPU arrays.
        */
       UInt32 Index = 0;
+
+      /**
+       * @brief The thread this processor is running, or `nullptr` if it runs
+       *        no threads. Read it with @ref Thread::GetCurrent.
+       */
+      Thread* CurrentThread = nullptr;
   };
 }

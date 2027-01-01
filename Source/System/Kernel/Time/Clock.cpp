@@ -10,6 +10,8 @@
 #include <Interrupts/InterruptDispatcher.hpp>
 #include <Panic.hpp>
 #include <Sync/Atomic.hpp>
+#include <Sync/SpinlockGuard.hpp>
+#include <Threads/Scheduler.hpp>
 #include <Time/Clock.hpp>
 
 namespace Kernel {
@@ -22,10 +24,25 @@ namespace Kernel {
 
   void Clock::HandleInterrupt() {
     Tick();
+    KernelScheduler.HandleTick();
   }
 
   void Clock::Tick() {
+    SpinlockGuard guard(Lock);
+
     AtomicAdd(Ticks, 1, MemoryOrder::Relaxed);
+
+    while (
+      !Sleepers.IsEmpty() &&
+      Sleepers.GetFirst()->WakeTime <= GetMilliseconds()
+    ) {
+      Sleeper& sleeper = *Sleepers.GetFirst();
+
+      Sleepers.Remove(sleeper);
+
+      sleeper.IsDue = true;
+      sleeper.Queue.WakeOne();
+    }
   }
 
   UInt64 Clock::GetTicks() const {
@@ -36,16 +53,34 @@ namespace Kernel {
     return GetTicks() * (1000 / TickFrequency);
   }
 
-  void Clock::Sleep(UInt64 milliseconds) const {
+  void Clock::Sleep(UInt64 milliseconds) {
     if (!Arch::AreInterruptsEnabled()) {
       Panic("Clock::Sleep: interrupts are disabled");
     } else {
-      // The next tick may come right away, so wait for one more.
-      UInt64 end = GetMilliseconds() + milliseconds + 1;
+      SpinlockGuard guard(Lock);
 
-      while (GetMilliseconds() < end) {
-        Arch::WaitForInterrupt();
+      // The next tick may come right away, so wait for one more.
+      Sleeper sleeper(Lock, GetMilliseconds() + milliseconds + 1);
+
+      AddSleeper(sleeper);
+
+      while (!sleeper.IsDue) {
+        sleeper.Queue.Wait();
       }
+    }
+  }
+
+  void Clock::AddSleeper(Sleeper& sleeper) {
+    Sleeper* next = Sleepers.GetFirst();
+
+    while (next != nullptr && next->WakeTime <= sleeper.WakeTime) {
+      next = next->Next;
+    }
+
+    if (next == nullptr) {
+      Sleepers.AddLast(sleeper);
+    } else {
+      Sleepers.AddBefore(sleeper, *next);
     }
   }
 }

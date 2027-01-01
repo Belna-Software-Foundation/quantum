@@ -15,8 +15,8 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Memory/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   /**
@@ -48,6 +48,12 @@ namespace Kernel::Arch::x86 {
    * @brief Writes are allowed.
    */
   inline constexpr PageTableEntry PageWritable = 1 << 1;
+
+  /**
+   * @brief User code may access the memory too, not only the kernel.
+   * @details Needed in both the page directory entry and the page table entry.
+   */
+  inline constexpr PageTableEntry PageUser = 1 << 2;
 
   /**
    * @brief Writes go straight to memory.

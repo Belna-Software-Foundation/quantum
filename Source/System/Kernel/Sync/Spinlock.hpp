@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -31,6 +31,21 @@ namespace Kernel {
        *        enabled when @ref Lock was called.
        */
       void Unlock();
+
+      /**
+       * @brief Releases the lock but leaves interrupts disabled.
+       * @details For the scheduler, which must not be interrupted between
+       *          releasing a waiting thread's lock and leaving the thread.
+       * @return Whether @ref Unlock would have enabled interrupts. The caller
+       *         must pass it to the arch code that restores them.
+       */
+      [[nodiscard]] bool UnlockKeepingInterruptsDisabled();
+
+      /**
+       * @brief Tells whether anything holds the lock, for checks.
+       * @return `true` if the lock is held, by the caller or not.
+       */
+      [[nodiscard]] bool IsLocked() const;
 
     private:
       /**

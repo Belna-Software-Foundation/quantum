@@ -9,11 +9,12 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Memory/AddressSpace.hpp>
 #include <Memory/Page.hpp>
 #include <Memory/PageCache.hpp>
+#include <Memory/SlabCache.hpp>
 #include <Memory/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -39,9 +40,10 @@ namespace Kernel {
        * @brief Starts managing the mapping area.
        * @details
        *   Call once, after the kernel's arch page tables are initialized.
-       *   Takes the bookkeeping for the area from the `pageCache` allocator,
-       *   and panics if there is not enough memory for it.
-       * @param pageCache The cache that frames for @ref Allocate come from.
+       *   Panics if there is no memory to start with.
+       * @param pageCache
+       *   The cache that frames for @ref Allocate come from, and the memory
+       *   for the records of all ranges.
        */
       void Initialize(PageCache& pageCache);
 
@@ -68,7 +70,7 @@ namespace Kernel {
        * @param address The first byte to map; need not be page-aligned.
        * @param bytes How many bytes to map.
        * @return The virtual address of `address`, or `nullptr` if `bytes` is
-       *         0 or there is not enough address space.
+       *         0 or there is not enough address space or memory.
        */
       [[nodiscard]] void* MapDevice(PhysicalAddress address, Size bytes);
 
@@ -79,7 +81,7 @@ namespace Kernel {
        *          a page of an @ref Allocate block, which is mapped already.
        * @param page The page.
        * @return The page's first byte, or `nullptr` if it needs mapping and
-       *         there is no address space left.
+       *         there is no address space or memory left for that.
        */
       [[nodiscard]] void* MapPage(Page& page);
 
@@ -92,13 +94,27 @@ namespace Kernel {
        */
       void Unmap(void* memory);
 
+      /**
+       * @brief Sets a page's bytes to 0.
+       * @details The page must be one that @ref MapPage accepts.
+       * @param page The page.
+       * @return `false` if @ref MapPage failed.
+       */
+      [[nodiscard]] bool ClearPage(Page& page);
+
+      /**
+       * @brief Returns the cache that range records come from.
+       * @details Every address space uses this one, so that they share slabs.
+       * @return The cache, usable after @ref Initialize.
+       */
+      [[nodiscard]] SlabCache& GetRecordCache() {
+        return RecordCache;
+      }
+
     private:
       /**
-       * @brief Unmaps the first pages of a range from @ref Allocate, frees
-       *        their frames, and releases the range.
-       * @param start The range's first address.
-       * @param pageCount How many of its pages are mapped.
+       * @brief The cache that range records come from.
        */
-      void ReleaseAllocation(VirtualAddress start, Size pageCount);
+      SlabCache RecordCache;
   };
 }

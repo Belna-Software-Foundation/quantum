@@ -9,9 +9,9 @@
 #include <thread>
 
 #include <Arch.hpp>
-#include <Base/Types.hpp>
 #include <CPU/CPULocal.hpp>
 #include <Testing/Framework/Test.hpp>
+#include <Types.hpp>
 
 using namespace Kernel;
 

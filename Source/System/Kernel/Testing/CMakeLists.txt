@@ -21,8 +21,13 @@ list(APPEND CMAKE_MODULE_PATH ${KernelDirectory}/CMake)
 set(Architecture i586)
 
 add_library(HostOptions INTERFACE)
-# Tests use the kernel's include root: <Testing/Framework/Test.hpp>.
-target_include_directories(HostOptions INTERFACE ${KernelDirectory})
+# Tests use the kernel's include roots: <Testing/Framework/Test.hpp> and, from
+# Lib/, <Types.hpp>.
+target_include_directories(
+  HostOptions INTERFACE
+  ${KernelDirectory}
+  ${KernelDirectory}/Lib
+)
 target_compile_definitions(
   HostOptions INTERFACE
   QUANTUM_ARCH_X86
@@ -55,11 +60,14 @@ add_library(
   Host/Fakes/CPU.cpp
   Host/Fakes/CurrentCPU.cpp
   Host/Fakes/InterruptController.cpp
+  Host/Fakes/KeyboardController.cpp
   Host/Fakes/PageTable.cpp
   Host/Fakes/Panic.cpp
   Host/Fakes/PhysicalMemory.cpp
   Host/Fakes/Spinlock.cpp
+  Host/Fakes/ThreadContext.cpp
   Host/Fakes/Timer.cpp
+  Host/Fakes/UserMode.cpp
 )
 target_link_libraries(HostFakes PUBLIC HostOptions)
 
@@ -76,17 +84,39 @@ add_library(
 )
 target_link_libraries(KernelBoot PUBLIC HostOptions HostFakes)
 
-# The console, the formatter, interrupt dispatch and the clock reach hardware
-# only through the fakes.
+# The console, the formatter, interrupt dispatch, threads, processes, files
+# and the clock reach hardware only through the fakes.
 add_library(
   KernelCore STATIC
+  ${KernelDirectory}/Arch/x86/Console/TextScreen.cpp
   ${KernelDirectory}/Console/Console.cpp
+  ${KernelDirectory}/Console/ConsoleStream.cpp
   ${KernelDirectory}/Console/Formatter.cpp
   ${KernelDirectory}/Console/OutputBuffer.cpp
+  ${KernelDirectory}/FileSystems/ArchiveFileSystem.cpp
+  ${KernelDirectory}/FileSystems/FileTree.cpp
+  ${KernelDirectory}/FileSystems/OpenFile.cpp
+  ${KernelDirectory}/FileSystems/OpenFolder.cpp
+  ${KernelDirectory}/Input/Key.cpp
+  ${KernelDirectory}/Input/Keyboard.cpp
+  ${KernelDirectory}/Input/KeyboardEcho.cpp
+  ${KernelDirectory}/Input/KeyboardLayout.cpp
+  ${KernelDirectory}/Input/ScanCodeDecoder.cpp
   ${KernelDirectory}/Interrupts/InterruptDispatcher.cpp
+  ${KernelDirectory}/Processes/ELFImage.cpp
+  ${KernelDirectory}/Processes/HandleTable.cpp
+  ${KernelDirectory}/Processes/KernelObject.cpp
+  ${KernelDirectory}/Processes/Process.cpp
+  ${KernelDirectory}/Processes/SystemCalls.cpp
+  ${KernelDirectory}/Sync/Mutex.cpp
+  ${KernelDirectory}/Sync/Semaphore.cpp
+  ${KernelDirectory}/Threads/KernelStack.cpp
+  ${KernelDirectory}/Threads/Scheduler.cpp
+  ${KernelDirectory}/Threads/Thread.cpp
+  ${KernelDirectory}/Threads/WaitQueue.cpp
   ${KernelDirectory}/Time/Clock.cpp
 )
-target_link_libraries(KernelCore PUBLIC HostOptions HostFakes)
+target_link_libraries(KernelCore PUBLIC HostOptions HostFakes KernelMemory)
 
 add_library(TestFramework STATIC Framework/TestRunner.cpp)
 target_link_libraries(TestFramework PUBLIC HostOptions)
@@ -98,13 +128,27 @@ add_executable(
   Host/Main.cpp
   Host/Arch/CurrentCPUTests.cpp
   Host/Arch/PhysicalMemoryTests.cpp
+  Host/Arch/TextScreenTests.cpp
   Host/Boot/Multiboot2InformationTests.cpp
   Host/Console/ConsoleTests.cpp
   Host/Console/FormatterTests.cpp
   Host/Console/OutputBufferTests.cpp
   Host/CPU/CPULocalTests.cpp
+  Host/FileSystems/ArchiveFileSystemTests.cpp
+  Host/FileSystems/FileTreeTests.cpp
   Host/Framework/TestFrameworkTests.cpp
+  Host/Input/KeyboardEchoTests.cpp
+  Host/Input/KeyboardLayoutTests.cpp
+  Host/Input/KeyboardTests.cpp
+  Host/Input/ScanCodeDecoderTests.cpp
   Host/Interrupts/InterruptDispatcherTests.cpp
+  Host/Lib/BalancedTreeTests.cpp
+  Host/Lib/BitmapTests.cpp
+  Host/Lib/LinkedListTests.cpp
+  Host/Lib/LinkedStackTests.cpp
+  Host/Lib/ReferenceTests.cpp
+  Host/Lib/RingBufferTests.cpp
+  Host/Lib/StringViewTests.cpp
   Host/Memory/HeapTests.cpp
   Host/Memory/KernelAddressSpaceTests.cpp
   Host/Memory/PageAllocatorInitializationTests.cpp
@@ -114,13 +158,20 @@ add_executable(
   Host/Memory/PageFrameDatabaseTests.cpp
   Host/Memory/SlabCacheTests.cpp
   Host/Memory/TypesTests.cpp
+  Host/Memory/UserAddressSpaceTests.cpp
   Host/Memory/VirtualRangeAllocatorTests.cpp
-  Host/Structures/BitmapTests.cpp
-  Host/Structures/LinkedListTests.cpp
-  Host/Structures/LinkedStackTests.cpp
+  Host/Processes/ELFImageTests.cpp
+  Host/Processes/HandleTableTests.cpp
+  Host/Processes/ProcessTests.cpp
+  Host/Processes/SystemCallTests.cpp
   Host/Sync/AtomicTests.cpp
   Host/Sync/InterruptGuardTests.cpp
+  Host/Sync/MutexTests.cpp
+  Host/Sync/SemaphoreTests.cpp
   Host/Sync/SpinlockTests.cpp
+  Host/Threads/KernelStackTests.cpp
+  Host/Threads/SchedulerTests.cpp
+  Host/Threads/WaitQueueTests.cpp
   Host/Time/ClockTests.cpp
 )
 target_link_libraries(

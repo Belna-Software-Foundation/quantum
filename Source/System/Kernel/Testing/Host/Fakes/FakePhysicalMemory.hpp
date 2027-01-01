@@ -14,8 +14,8 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Memory/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Testing {
   /**

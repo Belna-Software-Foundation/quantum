@@ -1,0 +1,2 @@
+Welcome to Quantum!
+This text is from a file in the boot archive.

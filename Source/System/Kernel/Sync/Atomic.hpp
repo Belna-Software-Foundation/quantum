@@ -10,8 +10,8 @@
 
 #pragma once
 
-#include <Base/Macros.hpp>
-#include <Base/TypeTraits.hpp>
+#include <Macros.hpp>
+#include <TypeTraits.hpp>
 
 namespace Kernel {
   namespace Detail {

@@ -7,6 +7,7 @@
  */
 
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include <Boot/Multiboot2Information.hpp>
@@ -108,6 +109,24 @@ namespace {
             entryLength < sizeof(entry) ? entryLength : sizeof(entry)
           );
         }
+
+        Pad();
+      }
+
+      /**
+       * @brief Appends the tag of a module.
+       * @param start The physical address of its first byte.
+       * @param end One past the physical address of its last byte.
+       * @param name Its name.
+       */
+      void AddModule(UInt32 start, UInt32 end, const std::string& name) {
+        Append32(3);
+        Append32(static_cast<UInt32>(16 + name.size() + 1));
+        Append32(start);
+        Append32(end);
+
+        Bytes.insert(Bytes.end(), name.begin(), name.end());
+        Bytes.push_back(0);
 
         Pad();
       }
@@ -274,4 +293,41 @@ TEST(Multiboot2InformationPanicsOnMalformedTags) {
 
   ExpectPanic(tooShortInformation.ReadMemoryMap(map));
   ExpectPanic(shortEntriesInformation.ReadMemoryMap(map));
+}
+
+TEST(Multiboot2InformationFindsModulesByName) {
+  InformationBuilder builder;
+
+  builder.AddModule(0x10'0000, 0x10'0800, "Other");
+  builder.AddMemoryMap({{0x10'0000, 0x10'0000, Available, 0}});
+  builder.AddModule(0x20'0000, 0x20'1234, "Files");
+  builder.AddModule(0x30'0000, 0x30'0000, "Files and more");
+
+  Multiboot2Information information(builder.Finish());
+  Result<Multiboot2Information::Module> files =
+    information.FindModule("Files");
+  Result<Multiboot2Information::Module> empty =
+    information.FindModule("Files and more");
+
+  Assert(files.HasValue());
+  Assert(empty.HasValue());
+  Expect(files.GetValue().Start == PhysicalAddress(0x20'0000));
+  Expect(files.GetValue().Length == 0x1234);
+  Expect(empty.GetValue().Length == 0);
+  Expect(information.FindModule("File").GetError() == Error::NotFound);
+  Expect(information.FindModule("").GetError() == Error::NotFound);
+}
+
+TEST(Multiboot2InformationPanicsOnMalformedModules) {
+  InformationBuilder tooShort;
+  InformationBuilder backwards;
+
+  tooShort.AddTag(3, 12);
+  backwards.AddModule(0x2000, 0x1000, "Files");
+
+  Multiboot2Information tooShortInformation(tooShort.Finish());
+  Multiboot2Information backwardsInformation(backwards.Finish());
+
+  ExpectPanic(static_cast<void>(tooShortInformation.FindModule("Files")));
+  ExpectPanic(static_cast<void>(backwardsInformation.FindModule("Files")));
 }

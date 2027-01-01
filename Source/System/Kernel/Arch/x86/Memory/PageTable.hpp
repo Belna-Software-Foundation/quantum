@@ -9,8 +9,8 @@
 
 #pragma once
 
-#include <Base/Result.hpp>
 #include <Memory/Types.hpp>
+#include <Result.hpp>
 
 namespace Kernel {
   class PageAllocator;
@@ -22,7 +22,7 @@ namespace Kernel::Arch::x86 {
    */
   struct MappingOptions {
       /**
-       * @brief Whether the kernel may write to the page.
+       * @brief Whether the page may be written to.
        */
       bool Writable = true;
 
@@ -39,13 +39,17 @@ namespace Kernel::Arch::x86 {
    *   a virtual address into a physical one.
    * @details
    *   An object maps single 4 KiB pages within one range of addresses, which
-   *   it is created with. @ref Initialize allocates the tables for that whole
-   *   range once, so mapping never allocates afterwards. Callers choose the
-   *   addresses they map within the range; nothing here hands them out. That
-   *   is the job of @ref Kernel::AddressSpace.
+   *   it is created with. @ref Prepare allocates the tables for some of them,
+   *   so that mapping never allocates. Callers choose the addresses they map
+   *   within the range; nothing here hands them out. That is the job of
+   *   @ref Kernel::AddressSpace.
    *
-   *   @ref KernelPageTable is the kernel's own. More can exist, one for each
-   *   address space, though nothing creates another yet.
+   *   @ref KernelPageTable is the kernel's own. Its tables are all allocated
+   *   once, by @ref Initialize. Each @ref UserPageTable is for one user address
+   *   space.
+   *
+   *   Not safe to use for the same addresses from two places at once; the user
+   *   locks.
    * @warning
    *   Unmapping flushes only this processor's TLB. Once other processors run,
    *   they must be told to flush too.
@@ -65,12 +69,24 @@ namespace Kernel::Arch::x86 {
         : Root(root), Start(start), End(end) {}
 
       /**
-       * @brief Allocates and installs the tables for the whole range.
+       * @brief Allocates and installs the kernel's tables for the whole range.
        * @details Call once, after the page allocator is initialized. Panics if
        *          it runs out of memory or is called twice.
        * @param allocator The allocator to take the tables from.
        */
       void Initialize(PageAllocator& allocator);
+
+      /**
+       * @brief Makes sure that there are tables for some pages, so that they
+       *        can be mapped.
+       * @details Panics if any of the pages is outside the range.
+       * @param start The first page.
+       * @param pageCount The number of pages, at least 1.
+       * @return
+       *   Success, or @ref Error::OutOfMemory. Tables that were allocated
+       *   before memory ran out stay, for later use.
+       */
+      [[nodiscard]] Result<void> Prepare(VirtualAddress start, Size pageCount);
 
       /**
        * @brief Returns the first address of the range.
@@ -100,7 +116,8 @@ namespace Kernel::Arch::x86 {
       /**
        * @brief Maps one page of the range to a physical frame.
        * @details Panics if either address is not page-aligned, `address` is
-       *          outside the range, or `address` is already mapped.
+       *          outside the range or already mapped, or @ref Prepare was not
+       *          called for it.
        * @param address The page to map.
        * @param physical The frame to map it to.
        * @param options How to map it.
@@ -131,6 +148,14 @@ namespace Kernel::Arch::x86 {
       ) const;
 
       /**
+       * @brief Tells whether the page of an address may be written to.
+       * @details Panics if `address` is outside the range.
+       * @param address Any address in the range.
+       * @return `true` if the page is mapped, and mapped as writable.
+       */
+      [[nodiscard]] bool IsWritable(VirtualAddress address) const;
+
+      /**
        * @brief Returns the physical address of the top-level table.
        * @return The address the processor is given to use these tables.
        */
@@ -141,12 +166,20 @@ namespace Kernel::Arch::x86 {
        */
       void Activate() const;
 
-    private:
+    protected:
       /**
-       * @brief The top-level table, reached through the direct map.
+       * @brief The top-level table, reached through the direct map, or
+       *        `nullptr` if there is none yet.
        */
       void* Root;
 
+      /**
+       * @brief The allocator that tables come from, or `nullptr` if it is not
+       *        known yet.
+       */
+      PageAllocator* Allocator = nullptr;
+
+    private:
       /**
        * @brief The first address this object may map.
        */

@@ -11,7 +11,7 @@
 #include <Arch/x86/i586/Interrupts/Exceptions.hpp>
 #include <Arch/x86/i586/Interrupts/Interrupts.hpp>
 #include <Arch/x86/Memory/PageTable.hpp>
-#include <Base/Macros.hpp>
+#include <Macros.hpp>
 
 extern "C" {
   /**
@@ -114,6 +114,11 @@ namespace Kernel::Arch::x86 {
     constexpr UInt8 DescriptorPresent = 1 << 7;
 
     /**
+     * @brief Access bits: user code may use the descriptor.
+     */
+    constexpr UInt8 DescriptorUser = UserRing << 5;
+
+    /**
      * @brief Access bit: a code or data segment, not a system one.
      */
     constexpr UInt8 SegmentCodeOrData = 1 << 4;
@@ -159,9 +164,10 @@ namespace Kernel::Arch::x86 {
     constexpr UInt32 FlagsReserved = 1 << 1;
 
     /**
-     * @brief The number of GDT entries: null, code, data, two tasks.
+     * @brief The number of GDT entries: null, kernel code and data, two tasks,
+     *        user code and data.
      */
-    constexpr Size SegmentDescriptorCount = 5;
+    constexpr Size SegmentDescriptorCount = 7;
 
     /**
      * @brief The number of interrupt vectors.
@@ -242,7 +248,8 @@ namespace Kernel::Arch::x86 {
      * @brief Builds an IDT entry.
      * @param selector The code segment, or the task state for a task gate.
      * @param offset The handler's address; 0 for a task gate.
-     * @param type The gate type.
+     * @param type The gate type, and @ref DescriptorUser if `INT` may raise the
+     *             interrupt from user code.
      * @return The entry.
      */
     GateDescriptor MakeGate(UInt16 selector, UIntPtr offset, UInt8 type) {
@@ -308,6 +315,25 @@ namespace Kernel::Arch::x86 {
         DescriptorPresent | SegmentCodeOrData | SegmentReadWrite,
         FlagPageGranular | FlagDefault32
       );
+      SegmentDescriptors[UserCodeSelector / 8] = MakeSegment(
+        0,
+        0xF'FFFF,
+        DescriptorPresent |
+          DescriptorUser |
+          SegmentCodeOrData |
+          SegmentExecutable |
+          SegmentReadWrite,
+        FlagPageGranular | FlagDefault32
+      );
+      SegmentDescriptors[UserDataSelector / 8] = MakeSegment(
+        0,
+        0xF'FFFF,
+        DescriptorPresent |
+          DescriptorUser |
+          SegmentCodeOrData |
+          SegmentReadWrite,
+        FlagPageGranular | FlagDefault32
+      );
       SegmentDescriptors[TaskStateSelector / 8] =
         MakeTaskStateSegment(KernelTaskState);
       SegmentDescriptors[DoubleFaultTaskSelector / 8] =
@@ -334,11 +360,12 @@ namespace Kernel::Arch::x86 {
           GateDescriptors[vector] =
             MakeGate(DoubleFaultTaskSelector, 0, TaskGate);
         } else {
-          GateDescriptors[vector] = MakeGate(
-            KernelCodeSelector,
-            InterruptEntries[vector],
-            InterruptGate
-          );
+          UInt8 type = vector == SystemCallVector
+            ? InterruptGate | DescriptorUser
+            : InterruptGate;
+
+          GateDescriptors[vector] =
+            MakeGate(KernelCodeSelector, InterruptEntries[vector], type);
         }
       }
 
@@ -347,6 +374,7 @@ namespace Kernel::Arch::x86 {
   }
 
   void InitializeDescriptorTables() {
+    KernelTaskState.SS0 = KernelDataSelector;
     KernelTaskState.InputOutputMapBase = sizeof(TaskState);
 
     InitializeDoubleFaultTask();
@@ -355,6 +383,10 @@ namespace Kernel::Arch::x86 {
     asm volatile("ltr %0" : : "r"(TaskStateSelector) : "memory");
 
     LoadInterruptDescriptorTable();
+  }
+
+  void SetKernelStack(VirtualAddress stackTop) {
+    KernelTaskState.ESP0 = static_cast<UInt32>(stackTop.GetValue());
   }
 
   const TaskState& GetTaskState() {

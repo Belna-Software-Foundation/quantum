@@ -9,10 +9,10 @@
 
 #include <string>
 
-#include <Base/Types.hpp>
-#include <Base/VariableArguments.hpp>
 #include <Console/Formatter.hpp>
 #include <Testing/Framework/Test.hpp>
+#include <Types.hpp>
+#include <VariableArguments.hpp>
 
 using namespace Kernel;
 

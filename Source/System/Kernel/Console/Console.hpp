@@ -9,8 +9,8 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Console/IOutputSink.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -48,6 +48,14 @@ namespace Kernel {
   void Put(char character);
 
   /**
+   * @brief Writes characters to the console, without formatting.
+   * @details They stay together, as the text of one call of @ref Print does.
+   * @param text The characters. They need not end with a null character.
+   * @param length The number of characters.
+   */
+  void PutText(const char* text, Size length);
+
+  /**
    * @brief Writes formatted text to the console.
    * @details
    *   A @ref Formatter does the formatting, and its documentation lists the
@@ -62,9 +70,10 @@ namespace Kernel {
    *
    *   Allocates nothing and can be called with interrupts disabled, so it works
    *   in interrupt handlers. It returns before the text is sent if other output
-   *   is being sent already. Text that doesn't fit among what is still waiting
-   *   (@ref OutputBuffer::Capacity characters) is lost, and the console writes
-   *   a note with the number of calls whose text was lost.
+   *   is being sent already, but a thread with interrupts enabled first waits
+   *   if much of that is left. Text that doesn't fit among what is still
+   *   waiting (@ref OutputBuffer::Capacity characters) is lost, and the console
+   *   writes a note with the number of calls whose text was lost.
    *
    *   Code that stops the kernel must call @ref BeginEmergencyOutput first.
    * @param format

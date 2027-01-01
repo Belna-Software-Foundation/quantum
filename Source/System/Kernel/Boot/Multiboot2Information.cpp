@@ -7,9 +7,9 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Base/Utility.hpp>
 #include <Boot/Multiboot2Information.hpp>
 #include <Panic.hpp>
+#include <Utility.hpp>
 
 namespace Kernel {
   namespace {
@@ -94,9 +94,40 @@ namespace Kernel {
     };
 
     /**
+     * @brief The start of a module's tag. The module's name follows it, as
+     *        null-terminated text.
+     */
+    struct ModuleTag {
+        /**
+         * @brief @ref ModuleTagType.
+         */
+        UInt32 Type;
+
+        /**
+         * @brief The tag's size in bytes, name included.
+         */
+        UInt32 Length;
+
+        /**
+         * @brief The physical address of the module's first byte.
+         */
+        UInt32 Start;
+
+        /**
+         * @brief One past the physical address of its last byte.
+         */
+        UInt32 End;
+    };
+
+    /**
      * @brief The type of the tag that ends the list.
      */
     constexpr UInt32 EndTagType = 0;
+
+    /**
+     * @brief The type of a module's tag. There is one for each module.
+     */
+    constexpr UInt32 ModuleTagType = 3;
 
     /**
      * @brief The type of the memory map tag.
@@ -127,6 +158,17 @@ namespace Kernel {
       CopyMemory(&value, bytes, sizeof(ValueType));
 
       return value;
+    }
+
+    /**
+     * @brief Returns where the tag after a tag starts.
+     * @param tag The tag's first byte.
+     * @return The end of the tag, with its padding.
+     */
+    const UInt8* GetTagEnd(const UInt8* tag) {
+      Size length = ReadAt<TagHeader>(tag).Length;
+
+      return tag + ((length + TagAlignment - 1) & ~(TagAlignment - 1));
     }
 
     /**
@@ -162,7 +204,57 @@ namespace Kernel {
   }
 
   void Multiboot2Information::ReadMemoryMap(BootMemoryMap& map) const {
-    const UInt8* tag = Start + sizeof(InformationHeader);
+    const UInt8* tag = FindTag(MemoryMapTagType, nullptr);
+
+    if (tag == nullptr) {
+      Panic("Multiboot2Information: the bootloader passed no memory map");
+    } else {
+      ReadMemoryMapTag(tag, ReadAt<TagHeader>(tag).Length, map);
+    }
+  }
+
+  Result<Multiboot2Information::Module> Multiboot2Information::FindModule(
+    StringView name
+  ) const {
+    const UInt8* tag = FindTag(ModuleTagType, nullptr);
+
+    while (tag != nullptr) {
+      Size length = ReadAt<TagHeader>(tag).Length;
+
+      if (length < sizeof(ModuleTag)) {
+        Panic("Multiboot2Information: a module's tag is too short");
+      } else {
+        ModuleTag header = ReadAt<ModuleTag>(tag);
+        StringView text(
+          reinterpret_cast<const char*>(tag + sizeof(ModuleTag)),
+          length - sizeof(ModuleTag)
+        );
+
+        if (header.End < header.Start) {
+          Panic("Multiboot2Information: a module ends before it starts");
+        } else if (text.GetFirst(text.Find('\0')) == name) {
+          return Result<Module>::Success(
+            {
+              .Start = PhysicalAddress(header.Start),
+              .Length = header.End - header.Start
+            }
+          );
+        } else {
+          tag = FindTag(ModuleTagType, tag);
+        }
+      }
+    }
+
+    return Result<Module>::Failure(Error::NotFound);
+  }
+
+  const UInt8* Multiboot2Information::FindTag(
+    UInt32 type,
+    const UInt8* previous
+  ) const {
+    const UInt8* tag = previous == nullptr
+      ? Start + sizeof(InformationHeader)
+      : GetTagEnd(previous);
     const UInt8* end = Start + GetSize();
 
     while (tag + sizeof(TagHeader) <= end) {
@@ -175,15 +267,13 @@ namespace Kernel {
         header.Length > Size(end - tag)
       ) {
         Panic("Multiboot2Information: a tag is malformed");
-      } else if (header.Type == MemoryMapTagType) {
-        ReadMemoryMapTag(tag, header.Length, map);
-
-        return;
+      } else if (header.Type == type) {
+        return tag;
       } else {
-        tag += (header.Length + TagAlignment - 1) & ~(TagAlignment - 1);
+        tag = GetTagEnd(tag);
       }
     }
 
-    Panic("Multiboot2Information: the bootloader passed no memory map");
+    return nullptr;
   }
 }

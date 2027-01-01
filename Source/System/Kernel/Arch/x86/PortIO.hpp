@@ -8,8 +8,8 @@
 
 #pragma once
 
-#include <Base/Macros.hpp>
-#include <Base/Types.hpp>
+#include <Macros.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   /**

@@ -9,15 +9,18 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Memory/BootMemoryMap.hpp>
+#include <Memory/Types.hpp>
+#include <Result.hpp>
+#include <StringView.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**
    * @brief Reads the boot information structure a Multiboot2 bootloader
    *        passes to the kernel.
    * @details The structure is a size, then a list of tags. Only the tags the
-   *          kernel uses so far are read: the memory map.
+   *          kernel uses so far are read: the memory map and the modules.
    */
   class Multiboot2Information {
     public:
@@ -26,6 +29,21 @@ namespace Kernel {
        *        enters the kernel.
        */
       static constexpr UInt32 BootloaderMagic = 0x36D7'6289;
+
+      /**
+       * @brief A file that the bootloader loaded together with the kernel.
+       */
+      struct Module {
+          /**
+           * @brief The physical address of the first byte.
+           */
+          PhysicalAddress Start;
+
+          /**
+           * @brief The size in bytes.
+           */
+          Size Length = 0;
+      };
 
       /**
        * @brief Reads the structure at `start`.
@@ -52,10 +70,34 @@ namespace Kernel {
        */
       void ReadMemoryMap(BootMemoryMap& map) const;
 
+      /**
+       * @brief Finds a module by the name it has in the bootloader's
+       *        configuration.
+       * @details Its memory is not reserved in the memory map. Panics if a tag
+       *          is malformed.
+       * @param name The name.
+       * @return The module, or @ref Error::NotFound if there is none with that
+       *         name.
+       */
+      [[nodiscard]] Result<Module> FindModule(StringView name) const;
+
     private:
       /**
        * @brief The structure's first byte.
        */
       const UInt8* Start;
+
+      /**
+       * @brief Finds the next tag of a type.
+       * @details Panics if a tag on the way is malformed.
+       * @param type The type.
+       * @param previous The tag to start after, or `nullptr` to start with the
+       *                 first one.
+       * @return The tag's first byte, or `nullptr` if there are no more.
+       */
+      [[nodiscard]] const UInt8* FindTag(
+        UInt32 type,
+        const UInt8* previous
+      ) const;
   };
 }

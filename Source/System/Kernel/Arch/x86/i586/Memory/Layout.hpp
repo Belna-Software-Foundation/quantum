@@ -30,6 +30,19 @@ namespace Kernel::Arch::x86 {
   inline constexpr VirtualAddress KernelVirtualBase { 0xC000'0000 };
 
   /**
+   * @brief The start of the user area, the range of a @ref UserPageTable
+   *        (4 MiB).
+   * @details Nothing is ever mapped below it, so that a null pointer faults
+   *          even with a large offset added.
+   */
+  inline constexpr VirtualAddress UserAreaStart { 0x0040'0000 };
+
+  /**
+   * @brief The end of the user area: everything below the kernel's part.
+   */
+  inline constexpr VirtualAddress UserAreaEnd = KernelVirtualBase;
+
+  /**
    * @brief The size of the direct map of physical memory (768 MiB).
    */
   inline constexpr Size DirectMapSize = 768 * 1024 * 1024;

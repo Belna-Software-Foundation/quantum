@@ -9,13 +9,13 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <Bitmap.hpp>
 #include <CPU/CPULocal.hpp>
+#include <LinkedList.hpp>
+#include <LinkedStack.hpp>
 #include <Memory/PageCache.hpp>
-#include <Structures/Bitmap.hpp>
-#include <Structures/LinkedList.hpp>
-#include <Structures/LinkedStack.hpp>
 #include <Sync/Spinlock.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**

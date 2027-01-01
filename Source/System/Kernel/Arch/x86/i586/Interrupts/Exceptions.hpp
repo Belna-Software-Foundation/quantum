@@ -12,9 +12,14 @@
 #pragma once
 
 #include <Arch/x86/i586/Interrupts/Interrupts.hpp>
-#include <Base/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
+  /**
+   * @brief The non-maskable interrupt, which reports broken hardware.
+   */
+  inline constexpr UInt32 NonMaskableInterruptVector = 2;
+
   /**
    * @brief The breakpoint exception (`INT3`).
    */
@@ -29,6 +34,11 @@ namespace Kernel::Arch::x86 {
    * @brief The page fault exception.
    */
   inline constexpr UInt32 PageFaultVector = 14;
+
+  /**
+   * @brief The machine check exception, which reports broken hardware.
+   */
+  inline constexpr UInt32 MachineCheckVector = 18;
 
   extern "C" {
     /**
@@ -51,9 +61,10 @@ namespace Kernel::Arch::x86 {
    * @brief Handles a CPU exception, called by @ref HandleInterrupt.
    * @details
    *   Resumes after a breakpoint and after a page fault that
-   *   @ref Kernel::HandlePageFault resolved. Any other exception is reported
-   *   with the processor state, then panics. An exception while handling
-   *   another halts after a short report.
+   *   @ref Kernel::HandlePageFault resolved. Any other exception ends the
+   *   program, if a program caused it, and does not return. In the kernel, it
+   *   is reported with the processor state, then panics. An exception while
+   *   handling another halts after a short report.
    * @param frame The saved registers; changes are restored on return.
    */
   void HandleException(InterruptFrame& frame);

@@ -1,8 +1,8 @@
 /**
  * @file System/Kernel/Arch/x86/i586/Interrupts/Interrupts.asm
  * @brief
- *   The entry points of the interrupt vectors: the CPU exceptions and the
- *   interrupt controller's lines.
+ *   The entry points of the interrupt vectors: the CPU exceptions, the
+ *   interrupt controller's lines and the system call.
  * @details
  *   Each vector's entry adds its address to `InterruptEntries`. When it runs,
  *   it pushes a 0 in place of an error code if the processor pushes none, then
@@ -97,6 +97,9 @@ InterruptEntry 44, 0
 InterruptEntry 45, 0
 InterruptEntry 46, 0
 InterruptEntry 47, 0
+
+// The system call.
+InterruptEntry 48, 0
 
   .type InterruptCommon, @function
 

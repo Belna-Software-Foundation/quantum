@@ -26,9 +26,18 @@ namespace Kernel {
   }
 
   void Spinlock::Unlock() {
-    bool restore = InterruptsWereEnabled;
+    Arch::RestoreInterrupts(UnlockKeepingInterruptsDisabled());
+  }
+
+  bool Spinlock::UnlockKeepingInterruptsDisabled() {
+    bool wereEnabled = InterruptsWereEnabled;
 
     AtomicStore(Locked, 0, MemoryOrder::Release);
-    Arch::RestoreInterrupts(restore);
+
+    return wereEnabled;
+  }
+
+  bool Spinlock::IsLocked() const {
+    return AtomicLoad(Locked, MemoryOrder::Relaxed) != 0;
   }
 }

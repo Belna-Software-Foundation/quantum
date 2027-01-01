@@ -10,43 +10,35 @@
 #include <Arch.hpp>
 #include <Memory/KernelAddressSpace.hpp>
 #include <Panic.hpp>
+#include <Utility.hpp>
 
 namespace Kernel {
   void KernelAddressSpace::Initialize(PageCache& pageCache) {
-    AddressSpace::Initialize(Arch::KernelPageTable, pageCache);
+    RecordCache.Initialize(
+      {
+        .Name = "Virtual ranges",
+        .ObjectSize = VirtualRangeAllocator::RecordSize
+      },
+      pageCache
+    );
+
+    if (
+      !AddressSpace::Initialize(Arch::KernelPageTable, pageCache, RecordCache)
+    ) {
+      Panic("KernelAddressSpace: out of memory for the first record");
+    }
   }
 
   void* KernelAddressSpace::Allocate(Size bytes) {
-    Size pageCount = GetPageCount(bytes);
-    Result<VirtualAddress> range = Reserve(pageCount);
-
-    if (!range) {
-      return nullptr;
-    } else {
-      PageCache& pages = GetPageCache();
-      VirtualAddress start = range.GetValue();
-
-      for (Size index = 0; index < pageCount; ++index) {
-        Page* page = pages.AllocatePage(MemoryZone::HighMem);
-
-        if (page == nullptr) {
-          ReleaseAllocation(start, index);
-
-          return nullptr;
-        } else {
-          // Marks the frame as ours, so Free and Unmap can tell an
-          // allocation from a mapping.
-          page->Owner = this;
-
-          MapFrame(
-            start + index * PageSize,
-            pages.GetDatabase().GetAddress(*page)
-          );
-        }
+    Result<VirtualAddress> range = AllocateRange(
+      GetPageCount(bytes),
+      {},
+      [](Page&) {
+        return true;
       }
+    );
 
-      return start.ToPointer<void>();
-    }
+    return range ? range.GetValue().ToPointer<void>() : nullptr;
   }
 
   void KernelAddressSpace::Free(void* memory) {
@@ -57,10 +49,10 @@ namespace Kernel {
     } else {
       Page* first = GetMappedPage(start);
 
-      if (first == nullptr || first->Owner != this) {
+      if (first == nullptr || !Owns(*first)) {
         Panic("KernelAddressSpace::Free: the memory is not from Allocate");
       } else {
-        ReleaseAllocation(start, GetMappedPageCount(start));
+        FreeRange(start, GetMappedPageCount(start));
       }
     }
   }
@@ -99,7 +91,7 @@ namespace Kernel {
   void* KernelAddressSpace::MapPage(Page& page) {
     PageFrameNumber frame = GetPageCache().GetDatabase().GetFrame(page);
 
-    if (page.Owner == this) {
+    if (Owns(page)) {
       Panic("KernelAddressSpace::MapPage: the page is mapped by Allocate");
     } else if (frame < Arch::PhysicalMemory::GetDirectMapEnd()) {
       return Arch::PhysicalMemory::ToVirtual(frame.ToAddress())
@@ -128,7 +120,7 @@ namespace Kernel {
       Size pageCount = GetMappedPageCount(start);
       Page* first = GetMappedPage(start);
 
-      if (first != nullptr && first->Owner == this) {
+      if (first != nullptr && Owns(*first)) {
         Panic("KernelAddressSpace::Unmap: the memory is from Allocate");
       } else {
         for (Size index = 0; index < pageCount; ++index) {
@@ -140,25 +132,16 @@ namespace Kernel {
     }
   }
 
-  void KernelAddressSpace::ReleaseAllocation(
-    VirtualAddress start,
-    Size pageCount
-  ) {
-    for (Size index = 0; index < pageCount; ++index) {
-      VirtualAddress address = start + index * PageSize;
-      Page* page = GetMappedPage(address);
+  bool KernelAddressSpace::ClearPage(Page& page) {
+    void* memory = MapPage(page);
 
-      if (page == nullptr || page->Owner != this) {
-        Panic("KernelAddressSpace: an allocation maps a foreign page");
-      } else {
-        UnmapFrame(address);
+    if (memory == nullptr) {
+      return false;
+    } else {
+      ClearMemory(memory, PageSize);
+      Unmap(memory);
 
-        page->Owner = nullptr;
-
-        GetPageCache().FreePage(page);
-      }
+      return true;
     }
-
-    Release(start);
   }
 }

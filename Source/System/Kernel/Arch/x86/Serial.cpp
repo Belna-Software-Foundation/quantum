@@ -8,7 +8,7 @@
 
 #include <Arch/x86/PortIO.hpp>
 #include <Arch/x86/Serial.hpp>
-#include <Base/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   namespace {

@@ -10,7 +10,8 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <Arch/x86/i586/DescriptorTables.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   /**
@@ -19,10 +20,15 @@ namespace Kernel::Arch::x86 {
   inline constexpr UInt32 ExceptionVectorCount = 32;
 
   /**
-   * @brief The number of vectors with an entry point: the exceptions, then
-   *        the interrupt controller's lines.
+   * @brief The vector programs raise with `INT` to make a system call.
    */
-  inline constexpr UInt32 InterruptEntryCount = 48;
+  inline constexpr UInt32 SystemCallVector = 48;
+
+  /**
+   * @brief The number of vectors with an entry point: the exceptions, then
+   *        the interrupt controller's lines and the system call.
+   */
+  inline constexpr UInt32 InterruptEntryCount = 49;
 
   /**
    * @brief
@@ -39,7 +45,8 @@ namespace Kernel::Arch::x86 {
    *   @ref ErrorCode are dropped instead. A segment selector takes a 32-bit
    *   slot, of which only the low 16 bits are meaningful. For an interrupt of
    *   kernel code the processor pushes no stack pointer: the interrupted code's
-   *   `ESP` is the address just past @ref EFlags.
+   *   `ESP` is the address just past @ref EFlags. For user code it does; see
+   *   @ref UserInterruptFrame.
    */
   struct InterruptFrame {
       /**
@@ -110,7 +117,8 @@ namespace Kernel::Arch::x86 {
 
       /**
        * @brief The interrupt's vector: 0 to 31 for a CPU exception, 32 to 47
-       *        for the interrupt controller's lines 0 to 15.
+       *        for the interrupt controller's lines 0 to 15, 48 for a system
+       *        call.
        * @details Pushed by the vector's entry in `Interrupts.asm`.
        */
       UInt32 Vector;
@@ -145,6 +153,31 @@ namespace Kernel::Arch::x86 {
        *          enabled.
        */
       UInt32 EFlags;
+
+      /**
+       * @brief Tells whether the interrupt was in user code.
+       * @return `true` if it was; the frame is then a @ref UserInterruptFrame.
+       */
+      [[nodiscard]] bool IsFromUserMode() const {
+        return (CS & UserRing) == UserRing;
+      }
+  };
+
+  /**
+   * @brief The registers of interrupted user code.
+   * @details The processor changes to the thread's kernel stack first, so it
+   *          pushes the user code's stack pointer before everything else.
+   */
+  struct UserInterruptFrame : InterruptFrame {
+      /**
+       * @brief The interrupted code's `ESP` register.
+       */
+      UInt32 ESP;
+
+      /**
+       * @brief The interrupted code's stack segment selector.
+       */
+      UInt32 SS;
   };
 
   extern "C" {
@@ -155,9 +188,10 @@ namespace Kernel::Arch::x86 {
     extern const UIntPtr InterruptEntries[InterruptEntryCount];
 
     /**
-     * @brief Handles an interrupt, called by the entry code: exceptions go
-     *        to @ref HandleException, the controller's lines to
-     *        @ref InterruptController::HandleInterrupt.
+     * @brief Handles an interrupt, called by the entry code.
+     * @details Exceptions go to @ref HandleException, the controller's lines to
+     *          @ref InterruptController::HandleInterrupt, and system calls to
+     *          @ref Kernel::HandleSystemCall.
      * @param frame The saved registers; changes are restored on return.
      */
     void HandleInterrupt(InterruptFrame& frame);

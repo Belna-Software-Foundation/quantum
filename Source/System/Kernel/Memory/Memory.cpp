@@ -8,7 +8,7 @@
  */
 
 #include <Arch.hpp>
-#include <Base/Debug.hpp>
+#include <Debug.hpp>
 #include <Memory/Heap.hpp>
 #include <Memory/Memory.hpp>
 

@@ -18,3 +18,13 @@ namespace Kernel {
     Arch::HaltForever();
   }
 }
+
+extern "C" {
+  /**
+   * @brief Panics. Stands in for the pure virtual functions of an interface
+   *        while an object that implements it is still being constructed.
+   */
+  [[noreturn]] void __cxa_pure_virtual() {
+    Kernel::Panic("a pure virtual function was called");
+  }
+}

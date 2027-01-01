@@ -11,5 +11,6 @@ set(KernelMemorySources
   Memory/PageAllocator.cpp
   Memory/PageCache.cpp
   Memory/SlabCache.cpp
+  Memory/UserAddressSpace.cpp
   Memory/VirtualRangeAllocator.cpp
 )

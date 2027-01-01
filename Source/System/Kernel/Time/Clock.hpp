@@ -8,8 +8,11 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Interrupts/IInterruptHandler.hpp>
+#include <LinkedList.hpp>
+#include <Sync/Spinlock.hpp>
+#include <Threads/WaitQueue.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -19,6 +22,9 @@ namespace Kernel {
    *   count is 64 bits, so it does not wrap in any uptime that matters, and is
    *   read and updated atomically, so a tick from an interrupt never tears a
    *   read.
+   *
+   *   Threads that sleep are kept in the order they wake, so a tick only looks
+   *   at the first of them.
    */
   class Clock final : public IInterruptHandler {
     public:
@@ -43,12 +49,13 @@ namespace Kernel {
       void Start();
 
       /**
-       * @brief Handles the timer's interrupt by counting a tick.
+       * @brief Handles the timer's interrupt by counting a tick, here and
+       *        against the running thread's time slice.
        */
       void HandleInterrupt() override;
 
       /**
-       * @brief Counts one tick.
+       * @brief Counts one tick, and wakes the threads whose time has come.
        */
       void Tick();
 
@@ -65,19 +72,78 @@ namespace Kernel {
       [[nodiscard]] UInt64 GetMilliseconds() const;
 
       /**
-       * @brief Waits at least a number of milliseconds, halting the processor
-       *        between ticks.
-       * @details Panics if interrupts are disabled, since no tick would come.
+       * @brief Stops the calling thread for at least a number of milliseconds.
+       * @details
+       *   Other threads run meanwhile. The thread is ready again when the time
+       *   is up, but then waits for its turn: up to one
+       *   @ref Scheduler::TimeSlice for each thread that is ready before it.
+       *   Panics if interrupts are disabled, or if the scheduler has not
+       *   started.
        * @param milliseconds How long to wait.
        */
-      void Sleep(UInt64 milliseconds) const;
+      void Sleep(UInt64 milliseconds);
 
     private:
+      /**
+       * @brief A thread in @ref Sleep. It is on that thread's stack.
+       */
+      struct Sleeper {
+          /**
+           * @brief Creates the record of a sleeping thread.
+           * @param lock The clock's lock.
+           * @param wakeTime The time to wake at, in milliseconds.
+           */
+          Sleeper(Spinlock& lock, UInt64 wakeTime)
+            : WakeTime(wakeTime), Queue(lock) {}
+
+          /**
+           * @brief The next sleeper on the list, which wakes later.
+           */
+          Sleeper* Next = nullptr;
+
+          /**
+           * @brief The previous sleeper on the list, which wakes earlier.
+           */
+          Sleeper* Previous = nullptr;
+
+          /**
+           * @brief When to wake, in milliseconds since the timer started.
+           */
+          UInt64 WakeTime;
+
+          /**
+           * @brief Whether the time has come.
+           */
+          bool IsDue = false;
+
+          /**
+           * @brief Where the thread waits.
+           */
+          WaitQueue Queue;
+      };
+
       /**
        * @brief The ticks counted so far.
        * @details 8-byte aligned, so 32-bit x86 can update it atomically.
        */
       alignas(8) UInt64 Ticks = 0;
+
+      /**
+       * @brief Guards @ref Sleepers, and is held while a tick is counted.
+       */
+      Spinlock Lock;
+
+      /**
+       * @brief The sleeping threads, the first one to wake first.
+       */
+      LinkedList<Sleeper> Sleepers;
+
+      /**
+       * @brief Puts a sleeper on the list, behind those that wake no later.
+       * @details @ref Lock must be held.
+       * @param sleeper The sleeper.
+       */
+      void AddSleeper(Sleeper& sleeper);
   };
 
   /**

@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   /**
@@ -70,7 +70,9 @@ namespace Kernel::Arch::x86 {
        *   The interrupt entry code calls this, with interrupts disabled.
        *   Ignores a spurious interrupt on line 7 or 15. Otherwise has
        *   @ref Kernel::KernelInterrupts dispatch it to the line's handler,
-       *   then tells the PICs the interrupt is done.
+       *   then tells the PICs the interrupt is done. Last, lets
+       *   @ref Kernel::KernelScheduler switch threads if the handler made one
+       *   ready, so this may return much later.
        * @param line The line.
        */
       void HandleInterrupt(UInt32 line);

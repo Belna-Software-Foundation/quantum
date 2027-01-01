@@ -13,57 +13,12 @@
 #include <Console/Console.hpp>
 #include <Console/OutputBuffer.hpp>
 #include <Testing/Framework/Test.hpp>
+#include <Testing/Host/Console/ConsoleCapture.hpp>
 
 using namespace Kernel;
+using namespace Kernel::Testing;
 
 namespace {
-  /**
-   * @brief A sink that keeps what it receives.
-   */
-  class CapturingSink final : public IOutputSink {
-    public:
-      void Put(char character) override {
-        Text += character;
-      }
-
-      /**
-       * @brief Returns the text received since the last call.
-       * @return The text.
-       */
-      std::string Take() {
-        std::string text = Text;
-
-        Text.clear();
-
-        return text;
-      }
-
-    private:
-      /**
-       * @brief The text received and not yet taken.
-       */
-      std::string Text;
-  };
-
-  /**
-   * @brief Returns the sink the tests read, added to the console once.
-   * @details The console has no way to remove a sink, so the tests share one.
-   * @return The sink, with nothing in it.
-   */
-  CapturingSink& GetCapture() {
-    static CapturingSink capture;
-    static bool added = false;
-
-    if (!added) {
-      AddOutputSink(capture);
-      added = true;
-    }
-
-    static_cast<void>(capture.Take());
-
-    return capture;
-  }
-
   /**
    * @brief Formats with both @ref Kernel::Print and the standard library.
    * @tparam ArgumentTypes The types of the arguments.

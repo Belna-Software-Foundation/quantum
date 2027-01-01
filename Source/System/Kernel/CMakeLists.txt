@@ -21,8 +21,11 @@ target_link_libraries(KernelMemory PUBLIC KernelOptions)
 # is valid on every x86 subarch.
 if(ArchitectureFamily STREQUAL x86)
   set(ArchSources
+    Arch/x86/Console/TextScreen.cpp
+    Arch/x86/Console/VGADisplay.cpp
     Arch/x86/CPU.cpp
     Arch/x86/CurrentCPU.cpp
+    Arch/x86/Input/KeyboardController.cpp
     Arch/x86/Interrupts/InterruptController.cpp
     Arch/x86/Serial.cpp
     Arch/x86/Time/Timer.cpp
@@ -40,22 +43,48 @@ if(Architecture STREQUAL i586)
     Arch/x86/i586/Memory/PageDirectory.cpp
     Arch/x86/i586/Memory/PageTable.cpp
     Arch/x86/i586/Memory/PhysicalMemory.cpp
+    Arch/x86/i586/Memory/UserPageTable.cpp
+    Arch/x86/i586/Threads/ThreadContext.asm
+    Arch/x86/i586/Threads/ThreadContext.cpp
+    Arch/x86/i586/Threads/UserMode.asm
+    Arch/x86/i586/Threads/UserMode.cpp
   )
 endif()
 
 add_library(
   KernelLibrary STATIC
-  Base/CompilerSupport.cpp
-  Base/New.cpp
   Boot/Multiboot2Information.cpp
   Console/Console.cpp
+  Console/ConsoleStream.cpp
   Console/Formatter.cpp
   Console/OutputBuffer.cpp
+  FileSystems/ArchiveFileSystem.cpp
+  FileSystems/FileTree.cpp
+  FileSystems/OpenFile.cpp
+  FileSystems/OpenFolder.cpp
+  Input/Key.cpp
+  Input/Keyboard.cpp
+  Input/KeyboardEcho.cpp
+  Input/KeyboardLayout.cpp
+  Input/ScanCodeDecoder.cpp
   Interrupts/InterruptDispatcher.cpp
+  Lib/CompilerSupport.cpp
+  Lib/New.cpp
   Memory/Memory.cpp
   Memory/PageFault.cpp
   Panic.cpp
+  Processes/ELFImage.cpp
+  Processes/HandleTable.cpp
+  Processes/KernelObject.cpp
+  Processes/Process.cpp
+  Processes/SystemCalls.cpp
+  Sync/Mutex.cpp
+  Sync/Semaphore.cpp
   Sync/Spinlock.cpp
+  Threads/KernelStack.cpp
+  Threads/Scheduler.cpp
+  Threads/Thread.cpp
+  Threads/WaitQueue.cpp
   Time/Clock.cpp
   ${ArchSources}
 )

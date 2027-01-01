@@ -13,6 +13,7 @@
 #include <Console/Console.hpp>
 #include <Memory/PageFault.hpp>
 #include <Panic.hpp>
+#include <Processes/Process.hpp>
 
 namespace Kernel::Arch::x86 {
   namespace {
@@ -211,12 +212,65 @@ namespace Kernel::Arch::x86 {
 
       return HandlePageFault(fault);
     }
+
+    /**
+     * @brief Tells whether an exception is the doing of a program.
+     * @param frame The saved registers.
+     * @return `true` if it happened in user mode, except for reports of broken
+     *         hardware, which can arrive at any time.
+     */
+    bool IsProgramFault(const InterruptFrame& frame) {
+      return
+        frame.IsFromUserMode() &&
+        frame.Vector != NonMaskableInterruptVector &&
+        frame.Vector != MachineCheckVector;
+    }
+
+    /**
+     * @brief Handles an exception that a program caused: resolves it, or ends
+     *        the program.
+     * @param frame The program's registers.
+     * @param faultAddress `CR2` as it was on entry.
+     */
+    void HandleProgramException(
+      const InterruptFrame& frame,
+      UInt32 faultAddress
+    ) {
+      Process* process = Process::GetCurrent();
+
+      if (process == nullptr) {
+        Panic("user code without a process");
+      } else {
+        // The kernel itself is fine, so this is an ordinary part of the
+        // thread, which may wait and be preempted.
+        EnableInterrupts();
+
+        bool resolved =
+          frame.Vector == PageFaultVector &&
+          HandlePageFaultException(frame, faultAddress);
+
+        if (!resolved) {
+          PrintLine(
+            "Program \"%s\" ended: %s at 0x%08X",
+            process->GetName(),
+            ExceptionNames[frame.Vector],
+            frame.EIP
+          );
+
+          process->EndAfterFault();
+        } else {
+          DisableInterrupts();
+        }
+      }
+    }
   }
 
   void HandleException(InterruptFrame& frame) {
     UInt32 faultAddress = ReadFaultAddress();
 
-    if (ExceptionDepth != 0) {
+    if (IsProgramFault(frame)) {
+      HandleProgramException(frame, faultAddress);
+    } else if (ExceptionDepth != 0) {
       BeginEmergencyOutput();
       WriteExceptionHeader(frame.Vector, frame.ErrorCode);
       WriteRegister("EIP", frame.EIP);
@@ -244,18 +298,23 @@ namespace Kernel::Arch::x86 {
 
   void HandleDoubleFault(UInt32 errorCode) {
     const TaskState& interrupted = GetTaskState();
+    UInt32 faultAddress = ReadFaultAddress();
 
     BeginEmergencyOutput();
     WriteExceptionHeader(DoubleFaultVector, errorCode);
-    PrintLine(
-      "  An exception could not be delivered; a kernel stack overflow?"
-    );
+
+    if (!ReportStackOverflow(VirtualAddress(faultAddress))) {
+      PrintLine(
+        "  An exception could not be delivered; a kernel stack overflow?"
+      );
+    }
+
     WriteRegister("EIP", interrupted.EIP);
     WriteRegister("CS", interrupted.CS);
     WriteRegister("EFLAGS", interrupted.EFlags);
     PrintLine();
     WriteGeneralRegisters(interrupted, interrupted.ESP);
-    WriteRegister("CR2", ReadFaultAddress());
+    WriteRegister("CR2", faultAddress);
     PrintLine();
     Panic("double fault");
   }

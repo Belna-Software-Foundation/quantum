@@ -9,9 +9,10 @@
 
 #pragma once
 
-#include <Base/Types.hpp>
 #include <Console/IOutputSink.hpp>
 #include <Sync/Spinlock.hpp>
+#include <Threads/WaitQueue.hpp>
+#include <Types.hpp>
 
 namespace Kernel {
   /**
@@ -23,12 +24,17 @@ namespace Kernel {
    *
    *   Only one caller sends at a time. It sends everything stored, including
    *   what others store meanwhile, so an interrupt handler or another thread
-   *   that writes during that time returns without waiting. Its message follows
-   *   the ones before it instead of landing in the middle of one.
+   *   that writes during that time does not send anything itself. Its message
+   *   follows the ones before it instead of landing in the middle of one.
+   *
+   *   Storing is much faster than sending, so a thread that writes while
+   *   another one sends first waits until less than @ref WaitThreshold is
+   *   stored. Code with interrupts disabled can't wait: it may be an interrupt
+   *   handler that interrupted the code that is sending. It uses the rest of
+   *   the buffer.
    *
    *   A message that does not fit in the free part of the buffer is lost as a
-   *   whole, and counted. Waiting for room is not possible: the code that is
-   *   sending may be what an interrupt handler interrupted.
+   *   whole, and counted.
    *
    *   @ref BeginEmergency is the way out for code that can't rely on any of
    *   this, such as a panic.
@@ -39,6 +45,12 @@ namespace Kernel {
        * @brief The number of characters the buffer holds. A power of 2.
        */
       static constexpr Size Capacity = 16 * 1024;
+
+      /**
+       * @brief The number of stored characters at which threads start to wait
+       *        before they store more.
+       */
+      static constexpr Size WaitThreshold = Capacity / 2;
 
       /**
        * @brief The most sinks @ref AddSink accepts.
@@ -57,8 +69,11 @@ namespace Kernel {
 
       /**
        * @brief Starts a message.
-       * @details Takes the buffer's lock, which disables interrupts, until
-       *          @ref EndMessage. Every call needs a matching one.
+       * @details
+       *   Takes the buffer's lock, which disables interrupts, until
+       *   @ref EndMessage. Every call needs a matching one. If interrupts are
+       *   enabled and the caller is a thread, it may first have to wait while
+       *   another thread sends.
        */
       void BeginMessage();
 
@@ -106,6 +121,13 @@ namespace Kernel {
       [[nodiscard]] bool IsEmergency() const;
 
       /**
+       * @brief Returns whether a thread should wait before it stores more.
+       * @details @ref Lock must be held.
+       * @return `true` if another caller is sending and is far behind.
+       */
+      [[nodiscard]] bool IsBehind() const;
+
+      /**
        * @brief Sends a character to every sink.
        * @param character The character.
        */
@@ -131,7 +153,8 @@ namespace Kernel {
       bool StartDraining();
 
       /**
-       * @brief Stops being the one that sends, if nothing is left to send.
+       * @brief Stops being the one that sends, if nothing is left to send, and
+       *        wakes the threads that wait for room.
        * @details Checks and stops under the lock, so that no message can be
        *          stored in between and be left behind.
        * @param lost Receives the number of messages lost, if successful.
@@ -143,6 +166,11 @@ namespace Kernel {
        * @brief Protects every member, except where it says otherwise.
        */
       Spinlock Lock;
+
+      /**
+       * @brief The threads that wait until fewer characters are stored.
+       */
+      WaitQueue Room {Lock};
 
       /**
        * @brief The position of the next character to send.
@@ -170,8 +198,6 @@ namespace Kernel {
 
       /**
        * @brief Whether the message being written has fit so far.
-       * @details Starts as `false`, like everything here as zero, so that the
-       *          buffer takes no space in the kernel image.
        */
       bool MessageFits = false;
 
