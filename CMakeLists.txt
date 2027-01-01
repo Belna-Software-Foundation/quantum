@@ -44,7 +44,9 @@ include(HostTools)
 
 # One CMakeLists.txt per project. Source/Tools is a separate host-side
 # project, built through CMake/HostTools.cmake.
+add_subdirectory(Source/Libraries/Core)
+add_subdirectory(Source/Libraries/KernelInterface)
+add_subdirectory(Source/Libraries/Runtime)
 add_subdirectory(Source/System/Kernel)
-add_subdirectory(Source/System/Runtime)
 add_subdirectory(Source/System/Programs)
 add_subdirectory(Source/System/Boot)

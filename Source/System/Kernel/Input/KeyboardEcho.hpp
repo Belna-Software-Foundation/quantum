@@ -8,15 +8,14 @@
 
 #pragma once
 
-#include <Input/Keyboard.hpp>
+#include <Input/KeyboardInput.hpp>
 #include <Input/KeyEvent.hpp>
 #include <Threads/IRunnable.hpp>
 #include <Types.hpp>
 
 namespace Kernel {
   /**
-   * @brief Shows on the console what is typed on a keyboard, for a thread of
-   *        its own.
+   * @brief Shows on the console what is typed, for a thread of its own.
    * @details
    *   Characters appear as they are, and Backspace erases them again, back to
    *   the start of the line. A key that types nothing appears by name, such as
@@ -27,10 +26,11 @@ namespace Kernel {
     public:
       /**
        * @brief Creates the work.
-       * @param source The keyboard, which nothing else should read from. It
+       * @param source The input to show, which nothing else should read. It
        *               must outlive this object.
        */
-      constexpr explicit KeyboardEcho(Keyboard& source) : Source(source) {}
+      constexpr explicit KeyboardEcho(KeyboardInput& source)
+        : Source(source) {}
 
       /**
        * @brief Shows keys as they are pressed, forever.
@@ -45,9 +45,9 @@ namespace Kernel {
 
     private:
       /**
-       * @brief The keyboard.
+       * @brief The input to show.
        */
-      Keyboard& Source;
+      KeyboardInput& Source;
 
       /**
        * @brief The number of characters shown since the start of the line.

@@ -8,8 +8,8 @@
 
 #pragma once
 
-#include <Arch.hpp>
 #include <Interrupts/IInterruptHandler.hpp>
+#include <Interrupts/InterruptControllerDevice.hpp>
 #include <Types.hpp>
 
 namespace Kernel {
@@ -23,14 +23,32 @@ namespace Kernel {
    *   line, and clearing the handler masks it again.
    *
    *   Setting and clearing happen with interrupts disabled, so they never run
-   *   in the middle of @ref Dispatch on the same processor.
+   *   in the middle of @ref HandleInterrupt on the same processor.
    */
   class InterruptDispatcher {
     public:
       /**
-       * @brief The number of lines.
+       * @brief The most lines that an interrupt controller can have.
        */
-      static constexpr UInt32 LineCount = Arch::InterruptController::LineCount;
+      static constexpr UInt32 MaximumLineCount = 32;
+
+      /**
+       * @brief Starts the controller, and uses its lines from then on.
+       * @details
+       *   Call once, with interrupts disabled. There are no lines before.
+       *   Panics if the controller does not start, or if it has more than
+       *   @ref MaximumLineCount lines.
+       * @param controller The controller, which must outlive this object.
+       */
+      void Start(InterruptControllerDevice& controller);
+
+      /**
+       * @brief Returns the number of lines.
+       * @return The number, or 0 before @ref Start.
+       */
+      [[nodiscard]] UInt32 GetLineCount() const {
+        return LineCount;
+      }
 
       /**
        * @brief Sets a line's handler and unmasks the line.
@@ -60,11 +78,14 @@ namespace Kernel {
       /**
        * @brief Handles an interrupt on a line: calls its handler, if it has
        *        one, and counts the interrupt.
-       * @details The arch interrupt controller calls this, with interrupts
-       *          disabled. Panics if the line does not exist.
+       * @details
+       *   The arch interrupt entry code calls this, with interrupts disabled.
+       *   Once the controller knows that the interrupt is handled, it lets
+       *   @ref KernelScheduler switch threads if the handler made one ready, so
+       *   this may return much later. Panics if the line does not exist.
        * @param line The line.
        */
-      void Dispatch(UInt32 line);
+      void HandleInterrupt(UInt32 line);
 
       /**
        * @brief Counts the interrupts a line's handlers have handled.
@@ -79,6 +100,12 @@ namespace Kernel {
        * @return The count, over all lines.
        */
       [[nodiscard]] Size GetUnhandledCount() const;
+
+      /**
+       * @brief Counts the interrupts that no device had raised.
+       * @return The count, over all lines.
+       */
+      [[nodiscard]] Size GetSpuriousCount() const;
 
     private:
       /**
@@ -97,14 +124,29 @@ namespace Kernel {
       };
 
       /**
+       * @brief The controller, or `nullptr` before @ref Start.
+       */
+      InterruptControllerDevice* Controller = nullptr;
+
+      /**
+       * @brief The number of lines the controller has.
+       */
+      UInt32 LineCount = 0;
+
+      /**
        * @brief Each line's handler and count.
        */
-      Line Lines[LineCount];
+      Line Lines[MaximumLineCount];
 
       /**
        * @brief The interrupts that came on a line with no handler.
        */
       Size UnhandledCount = 0;
+
+      /**
+       * @brief The interrupts that no device had raised.
+       */
+      Size SpuriousCount = 0;
 
       /**
        * @brief Returns a line's entry.

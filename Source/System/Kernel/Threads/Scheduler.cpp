@@ -7,8 +7,8 @@
  */
 
 #include <Arch.hpp>
+#include <Atomic.hpp>
 #include <Panic.hpp>
-#include <Sync/Atomic.hpp>
 #include <Sync/InterruptGuard.hpp>
 #include <Sync/SpinlockGuard.hpp>
 #include <Threads/Scheduler.hpp>

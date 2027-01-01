@@ -21,30 +21,30 @@ namespace {
    * @param scanCodes The bytes.
    * @return What the last one gives.
    */
-  KeyEvent DecodeAll(
+  KeyMovement DecodeAll(
     ScanCodeDecoder& decoder,
     std::initializer_list<UInt8> scanCodes
   ) {
-    KeyEvent event;
+    KeyMovement movement;
 
     for (UInt8 scanCode : scanCodes) {
-      Expect(event.Code == Key::None);
+      Expect(movement.Code == Key::None);
 
-      event = decoder.Decode(scanCode);
+      movement = decoder.Decode(scanCode);
     }
 
-    return event;
+    return movement;
   }
 
   /**
-   * @brief Tells whether an event is a certain key, pressed or released.
-   * @param event The event.
+   * @brief Tells whether a movement is a certain key, pressed or released.
+   * @param movement The movement.
    * @param key The key.
    * @param isPressed Whether it was pressed.
-   * @return `true` if the event is that.
+   * @return `true` if the movement is that.
    */
-  bool Is(const KeyEvent& event, Key key, bool isPressed) {
-    return event.Code == key && event.IsPressed == isPressed;
+  bool Is(const KeyMovement& movement, Key key, bool isPressed) {
+    return movement.Code == key && movement.IsPressed == isPressed;
   }
 }
 

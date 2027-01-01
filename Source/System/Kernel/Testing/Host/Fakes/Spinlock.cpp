@@ -4,7 +4,7 @@
  *        of spinning.
  * @details Same lock word as the kernel's @ref Kernel::Spinlock, but waiters
  *          yield their host thread instead of spinning. ThreadSanitizer
- *          understands the operations in `Sync/Atomic.hpp`.
+ *          understands the operations in `Atomic.hpp`.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -13,7 +13,7 @@
 #include <thread>
 
 #include <Arch.hpp>
-#include <Sync/Atomic.hpp>
+#include <Atomic.hpp>
 #include <Sync/Spinlock.hpp>
 
 namespace Kernel {

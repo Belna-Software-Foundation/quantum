@@ -5,9 +5,9 @@ Media-first, capability-based, and built clean-slate with no Linux or BSD
 baggage.
 
 It is at an early stage. Today it is a kernel for 32-bit x86 (Pentium and
-later) that boots through GRUB, sets up memory management, interrupts, a clock
-and threads, reports what it found, loads and runs a first program in user mode,
-and shows what you type on the keyboard.
+later) that boots through GRUB, sets up its devices, memory management,
+interrupts, a clock and threads, reports what it found, loads and runs a first
+program in user mode, and shows what you type on the keyboard.
 
 ## Requirements
 
@@ -48,7 +48,8 @@ Scripts/Build.sh --clean         # delete the preset's build and start over
 
 The image also holds the files in `Source/System/Boot/Files/`, which GRUB loads
 together with the kernel. Programs can read them. Add your own, but keep
-`Welcome.txt`, which the first program shows.
+`Welcome.txt`, which the first program shows. How the image is put together is
+explained in [Docs/BootImage.md](Docs/BootImage.md).
 
 Debug builds include extra checks, such as detecting memory that is freed
 twice, and test parts of the kernel during boot.
@@ -82,10 +83,10 @@ UInt32 Main(Runtime::StartingObjects& objects) {
 ```
 
 The build puts it in the image as `/Programs/Greeter`. Programs can't start
-other programs yet: the kernel runs `/Programs/Hello`, whose path is in
-`Source/System/Kernel/Main.cpp`. There is no C or C++ standard library.
-Programs use the Runtime kit in `Source/System/Runtime/` and the kernel's
-`Lib/` headers.
+other programs yet: the kernel runs only the one that `FIRST_PROGRAM` names in
+`Source/System/Boot/CMakeLists.txt`. There is no C or C++ standard library.
+Programs use the Runtime kit in `Source/Libraries/Runtime/` and the Core library
+in `Source/Libraries/Core/`.
 
 ## Running
 
@@ -102,13 +103,18 @@ Memory: DMA 15252 KiB free of 15252 KiB
 Memory: Normal 113508 KiB free of 113792 KiB
 Memory: HighMem 0 KiB free of 0 KiB
 Memory: mapping area 258048 KiB free
-Clock: 1000 Hz, 12 ms since the timer started
-Interrupts: 13 timer, 0 unhandled
+Clock: 1000 Hz, 77 ms since the timer started
+Interrupts: 77 handled, 0 unhandled, 0 spurious
+Device: COM1 serial port, running
+Device: VGA display, running
+Device: 8259 interrupt controller, running
+Device: 8254 timer, running
+Device: PS/2 keyboard controller, running
 Files: 2 from the bootloader, 20 KiB
 Hello from user mode!
 Welcome to Quantum!
 This text is from a file in the boot archive.
-Program "Hello" exited with code 0
+Program "/Programs/Hello" exited with code 0
 Keyboard: ready, type something
 ```
 
@@ -179,13 +185,16 @@ Every script explains its options at the top of its file; `Scripts/Build.sh` and
 
 | Path | Contents |
 |---|---|
+| `Source/Libraries/Core/` | The library that the kernel and all programs build on |
+| `Source/Libraries/KernelInterface/` | What the kernel and the programs have to agree on |
+| `Source/Libraries/Runtime/` | The library that every program uses |
 | `Source/System/Kernel/` | The kernel |
 | `Source/System/Kernel/Arch/` | Code for a specific processor architecture |
 | `Source/System/Kernel/Testing/` | The tests and their framework |
 | `Source/System/Programs/` | The programs |
-| `Source/System/Runtime/` | The library that every program uses |
 | `Source/System/Boot/` | GRUB configuration, the bootable ISO and the files in it |
 | `Scripts/` | Build, run and test scripts |
+| `Docs/BootImage.md` | What the boot image consists of, and how it is built |
 | `Docs/CodingStyle.md` | The coding style; read it before changing code |
 
 Before submitting a change, build both presets with `Scripts/Build.sh --all` and

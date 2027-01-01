@@ -17,17 +17,20 @@ set(Sanitizers "address,undefined" CACHE STRING "-fsanitize= list, or empty.")
 cmake_path(SET KernelDirectory NORMALIZE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 list(APPEND CMAKE_MODULE_PATH ${KernelDirectory}/CMake)
 
+cmake_path(
+  SET LibrariesDirectory
+  NORMALIZE ${KernelDirectory}/../../Libraries
+)
+add_subdirectory(${LibrariesDirectory}/Core Core)
+add_subdirectory(${LibrariesDirectory}/KernelInterface KernelInterface)
+
 # The memory code is built as for the i586 kernel, only hosted.
 set(Architecture i586)
 
 add_library(HostOptions INTERFACE)
-# Tests use the kernel's include roots: <Testing/Framework/Test.hpp> and, from
-# Lib/, <Types.hpp>.
-target_include_directories(
-  HostOptions INTERFACE
-  ${KernelDirectory}
-  ${KernelDirectory}/Lib
-)
+# Tests use the kernel's include root: <Testing/Framework/Test.hpp>.
+target_include_directories(HostOptions INTERFACE ${KernelDirectory})
+target_link_libraries(HostOptions INTERFACE Core KernelInterface)
 target_compile_definitions(
   HostOptions INTERFACE
   QUANTUM_ARCH_X86
@@ -59,14 +62,11 @@ add_library(
   HostFakes STATIC
   Host/Fakes/CPU.cpp
   Host/Fakes/CurrentCPU.cpp
-  Host/Fakes/InterruptController.cpp
-  Host/Fakes/KeyboardController.cpp
   Host/Fakes/PageTable.cpp
   Host/Fakes/Panic.cpp
   Host/Fakes/PhysicalMemory.cpp
   Host/Fakes/Spinlock.cpp
   Host/Fakes/ThreadContext.cpp
-  Host/Fakes/Timer.cpp
   Host/Fakes/UserMode.cpp
 )
 target_link_libraries(HostFakes PUBLIC HostOptions)
@@ -80,12 +80,13 @@ target_link_libraries(KernelMemory PUBLIC HostOptions HostFakes)
 # Boot information parsing is portable and reaches no hardware.
 add_library(
   KernelBoot STATIC
+  ${KernelDirectory}/Boot/BootOptions.cpp
   ${KernelDirectory}/Boot/Multiboot2Information.cpp
 )
 target_link_libraries(KernelBoot PUBLIC HostOptions HostFakes)
 
-# The console, the formatter, interrupt dispatch, threads, processes, files
-# and the clock reach hardware only through the fakes.
+# The console, devices, interrupt dispatch, threads, processes, files and the
+# clock reach hardware only through the fakes.
 add_library(
   KernelCore STATIC
   ${KernelDirectory}/Arch/x86/Console/TextScreen.cpp
@@ -93,13 +94,15 @@ add_library(
   ${KernelDirectory}/Console/ConsoleStream.cpp
   ${KernelDirectory}/Console/Formatter.cpp
   ${KernelDirectory}/Console/OutputBuffer.cpp
-  ${KernelDirectory}/FileSystems/ArchiveFileSystem.cpp
+  ${KernelDirectory}/Devices/Device.cpp
+  ${KernelDirectory}/Devices/DeviceManager.cpp
   ${KernelDirectory}/FileSystems/FileTree.cpp
   ${KernelDirectory}/FileSystems/OpenFile.cpp
   ${KernelDirectory}/FileSystems/OpenFolder.cpp
+  ${KernelDirectory}/FileSystems/Tar/TarFileSystem.cpp
   ${KernelDirectory}/Input/Key.cpp
-  ${KernelDirectory}/Input/Keyboard.cpp
   ${KernelDirectory}/Input/KeyboardEcho.cpp
+  ${KernelDirectory}/Input/KeyboardInput.cpp
   ${KernelDirectory}/Input/KeyboardLayout.cpp
   ${KernelDirectory}/Input/ScanCodeDecoder.cpp
   ${KernelDirectory}/Interrupts/InterruptDispatcher.cpp
@@ -129,26 +132,29 @@ add_executable(
   Host/Arch/CurrentCPUTests.cpp
   Host/Arch/PhysicalMemoryTests.cpp
   Host/Arch/TextScreenTests.cpp
+  Host/Boot/BootOptionsTests.cpp
   Host/Boot/Multiboot2InformationTests.cpp
   Host/Console/ConsoleTests.cpp
   Host/Console/FormatterTests.cpp
   Host/Console/OutputBufferTests.cpp
+  Host/Core/AtomicTests.cpp
+  Host/Core/BalancedTreeTests.cpp
+  Host/Core/BitmapTests.cpp
+  Host/Core/LinkedListTests.cpp
+  Host/Core/LinkedStackTests.cpp
+  Host/Core/ReferenceTests.cpp
+  Host/Core/RingBufferTests.cpp
+  Host/Core/StringViewTests.cpp
   Host/CPU/CPULocalTests.cpp
-  Host/FileSystems/ArchiveFileSystemTests.cpp
+  Host/Devices/DeviceManagerTests.cpp
   Host/FileSystems/FileTreeTests.cpp
+  Host/FileSystems/Tar/TarFileSystemTests.cpp
   Host/Framework/TestFrameworkTests.cpp
   Host/Input/KeyboardEchoTests.cpp
+  Host/Input/KeyboardInputTests.cpp
   Host/Input/KeyboardLayoutTests.cpp
-  Host/Input/KeyboardTests.cpp
   Host/Input/ScanCodeDecoderTests.cpp
   Host/Interrupts/InterruptDispatcherTests.cpp
-  Host/Lib/BalancedTreeTests.cpp
-  Host/Lib/BitmapTests.cpp
-  Host/Lib/LinkedListTests.cpp
-  Host/Lib/LinkedStackTests.cpp
-  Host/Lib/ReferenceTests.cpp
-  Host/Lib/RingBufferTests.cpp
-  Host/Lib/StringViewTests.cpp
   Host/Memory/HeapTests.cpp
   Host/Memory/KernelAddressSpaceTests.cpp
   Host/Memory/PageAllocatorInitializationTests.cpp
@@ -164,7 +170,6 @@ add_executable(
   Host/Processes/HandleTableTests.cpp
   Host/Processes/ProcessTests.cpp
   Host/Processes/SystemCallTests.cpp
-  Host/Sync/AtomicTests.cpp
   Host/Sync/InterruptGuardTests.cpp
   Host/Sync/MutexTests.cpp
   Host/Sync/SemaphoreTests.cpp

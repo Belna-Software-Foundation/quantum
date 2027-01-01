@@ -6,9 +6,9 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <Atomic.hpp>
 #include <Panic.hpp>
 #include <Processes/KernelObject.hpp>
-#include <Sync/Atomic.hpp>
 
 namespace Kernel {
   void KernelObject::AddReference() {

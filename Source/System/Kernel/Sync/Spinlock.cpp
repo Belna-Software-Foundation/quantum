@@ -7,7 +7,7 @@
  */
 
 #include <Arch.hpp>
-#include <Sync/Atomic.hpp>
+#include <Atomic.hpp>
 #include <Sync/Spinlock.hpp>
 
 namespace Kernel {

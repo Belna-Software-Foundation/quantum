@@ -21,14 +21,15 @@ target_link_libraries(KernelMemory PUBLIC KernelOptions)
 # is valid on every x86 subarch.
 if(ArchitectureFamily STREQUAL x86)
   set(ArchSources
+    Arch/x86/Console/NS16550Device.cpp
     Arch/x86/Console/TextScreen.cpp
-    Arch/x86/Console/VGADisplay.cpp
+    Arch/x86/Console/VGADevice.cpp
     Arch/x86/CPU.cpp
     Arch/x86/CurrentCPU.cpp
-    Arch/x86/Input/KeyboardController.cpp
-    Arch/x86/Interrupts/InterruptController.cpp
-    Arch/x86/Serial.cpp
-    Arch/x86/Time/Timer.cpp
+    Arch/x86/Devices.cpp
+    Arch/x86/Input/PS2KeyboardDevice.cpp
+    Arch/x86/Interrupts/Intel8259Device.cpp
+    Arch/x86/Time/Intel8254Device.cpp
   )
 endif()
 
@@ -53,24 +54,26 @@ endif()
 
 add_library(
   KernelLibrary STATIC
+  Boot/BootOptions.cpp
   Boot/Multiboot2Information.cpp
   Console/Console.cpp
   Console/ConsoleStream.cpp
   Console/Formatter.cpp
   Console/OutputBuffer.cpp
-  FileSystems/ArchiveFileSystem.cpp
+  Devices/Device.cpp
+  Devices/DeviceManager.cpp
   FileSystems/FileTree.cpp
   FileSystems/OpenFile.cpp
   FileSystems/OpenFolder.cpp
+  FileSystems/Tar/TarFileSystem.cpp
   Input/Key.cpp
-  Input/Keyboard.cpp
   Input/KeyboardEcho.cpp
+  Input/KeyboardInput.cpp
   Input/KeyboardLayout.cpp
   Input/ScanCodeDecoder.cpp
   Interrupts/InterruptDispatcher.cpp
-  Lib/CompilerSupport.cpp
-  Lib/New.cpp
   Memory/Memory.cpp
+  Memory/New.cpp
   Memory/PageFault.cpp
   Panic.cpp
   Processes/ELFImage.cpp
@@ -88,7 +91,7 @@ add_library(
   Time/Clock.cpp
   ${ArchSources}
 )
-target_link_libraries(KernelLibrary PUBLIC KernelOptions)
+target_link_libraries(KernelLibrary PUBLIC KernelOptions PRIVATE CoreSupport)
 
 # Each arch variant's folder holds its Entry.asm and Kernel.ld.
 set(VariantDirectory Arch/${ArchitectureFamily}/${Architecture})

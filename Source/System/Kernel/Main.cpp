@@ -7,28 +7,34 @@
  */
 
 #include <Arch.hpp>
+#include <Atomic.hpp>
+#include <Boot/BootOptions.hpp>
 #include <Boot/Multiboot2Information.hpp>
 #include <Console/Console.hpp>
 #include <Console/ConsoleStream.hpp>
+#include <Console/OutputDevice.hpp>
 #include <Debug.hpp>
-#include <FileSystems/ArchiveFileSystem.hpp>
+#include <Devices/DeviceManager.hpp>
 #include <FileSystems/FileTree.hpp>
 #include <FileSystems/INode.hpp>
-#include <Input/Keyboard.hpp>
+#include <FileSystems/Tar/TarFileSystem.hpp>
+#include <Handle.hpp>
+#include <Input/KeyboardDevice.hpp>
 #include <Input/KeyboardEcho.hpp>
+#include <Input/KeyboardInput.hpp>
+#include <Interrupts/InterruptControllerDevice.hpp>
 #include <Interrupts/InterruptDispatcher.hpp>
 #include <Memory/Memory.hpp>
 #include <Memory/UserAddressSpace.hpp>
 #include <Panic.hpp>
-#include <Processes/Handle.hpp>
 #include <Processes/KernelObject.hpp>
 #include <Processes/Process.hpp>
 #include <Reference.hpp>
 #include <Result.hpp>
 #include <StringView.hpp>
-#include <Sync/Atomic.hpp>
 #include <Threads/Scheduler.hpp>
 #include <Time/Clock.hpp>
+#include <Time/TimerDevice.hpp>
 #include <Types.hpp>
 
 extern "C" {
@@ -62,14 +68,14 @@ namespace Kernel {
     constexpr StringView BootFilesName = "Files";
 
     /**
-     * @brief The path of the first program.
+     * @brief The name of the boot option with the path of the first program.
      */
-    constexpr StringView HelloProgramPath = "/Programs/Hello";
+    constexpr StringView FirstProgramOption = "FirstProgram";
 
     /**
      * @brief The files that the bootloader loaded together with the kernel.
      */
-    ArchiveFileSystem BootFiles;
+    TarFileSystem BootFiles;
 
     /**
      * @brief The name of each @ref MemoryZone, in order, for the report.
@@ -79,6 +85,29 @@ namespace Kernel {
       "Normal",
       "HighMem"
     };
+
+    /**
+     * @brief Returns the name of a device's state, for the report.
+     * @param state The state.
+     * @return The name.
+     */
+    const char* GetStateName(DeviceState state) {
+      switch (state) {
+        case DeviceState::Stopped: {
+          return "not started";
+        }
+
+        case DeviceState::Running: {
+          return "running";
+        }
+
+        case DeviceState::Failed: {
+          return "missing or broken";
+        }
+      }
+
+      return "unknown";
+    }
 
     /**
      * @brief The value @ref CheckKernelPageTable writes through a mapping.
@@ -218,6 +247,42 @@ namespace Kernel {
          */
         UInt32 Value;
     };
+
+    /**
+     * @brief Starts the devices that show the kernel's text, and has the
+     *        console write to them.
+     */
+    void StartOutputDevices() {
+      OutputDevice* device = KernelDevices.FindFirst<OutputDevice>();
+
+      while (device != nullptr) {
+        if (device->Start()) {
+          AddOutputSink(*device);
+        }
+
+        device = KernelDevices.FindNext(*device);
+      }
+    }
+
+    /**
+     * @brief Starts the devices with keys, and attaches them to
+     *        @ref KernelKeyboard.
+     * @return `false` if none of them works.
+     */
+    bool StartKeyboardDevices() {
+      KeyboardDevice* device = KernelDevices.FindFirst<KeyboardDevice>();
+      bool hasKeyboard = false;
+
+      while (device != nullptr) {
+        if (KernelKeyboard.Attach(*device)) {
+          hasKeyboard = true;
+        }
+
+        device = KernelDevices.FindNext(*device);
+      }
+
+      return hasKeyboard;
+    }
 
     /**
      * @brief Returns the physical address of a byte of the kernel image.
@@ -620,16 +685,41 @@ namespace Kernel {
      *        console.
      */
     void ReportClock() {
+      Size handledCount = 0;
+
+      for (UInt32 line = 0; line < KernelInterrupts.GetLineCount(); ++line) {
+        handledCount += KernelInterrupts.GetHandledCount(line);
+      }
+
       PrintLine(
         "Clock: %u Hz, %ju ms since the timer started",
         Clock::TickFrequency,
         KernelClock.GetMilliseconds()
       );
       PrintLine(
-        "Interrupts: %zu timer, %zu unhandled",
-        KernelInterrupts.GetHandledCount(Arch::Timer::InterruptLine),
-        KernelInterrupts.GetUnhandledCount()
+        "Interrupts: %zu handled, %zu unhandled, %zu spurious",
+        handledCount,
+        KernelInterrupts.GetUnhandledCount(),
+        KernelInterrupts.GetSpuriousCount()
       );
+    }
+
+    /**
+     * @brief Writes the machine's devices, and whether they work, to the
+     *        console.
+     */
+    void ReportDevices() {
+      const Device* device = KernelDevices.GetFirst();
+
+      while (device != nullptr) {
+        PrintLine(
+          "Device: %s, %s",
+          device->GetName(),
+          GetStateName(device->GetState())
+        );
+
+        device = KernelDevices.GetNext(*device);
+      }
     }
 
     /**
@@ -689,17 +779,24 @@ namespace Kernel {
     }
 
     /**
-     * @brief Runs the first program, and reports how it went.
-     * @details Without its file, only says so. Debug builds panic if the
-     *          program is there but fails.
+     * @brief Runs the program that the boot options name, and reports how it
+     *        went.
+     * @details Without that option or the program's file, only says so. Debug
+     *          builds panic if the program is there but fails.
+     * @param options The boot options.
      */
-    void RunHelloProgram() {
-      Result<INode*> file = KernelFiles.Find(HelloProgramPath);
+    void RunFirstProgram(const BootOptions& options) {
+      Result<StringView> path = options.Find(FirstProgramOption);
+      Result<INode*> file = path
+        ? KernelFiles.Find(path.GetValue())
+        : Result<INode*>::Failure(path.GetError());
 
-      if (!file) {
-        PrintLine("Programs: there is no first one");
+      if (!path) {
+        PrintLine("Programs: the boot options name no first one");
+      } else if (!file) {
+        PrintLine("Programs: the first one is not there");
       } else {
-        Process process("Hello");
+        Process process(path.GetValue());
         Result<void> loaded =
           process.Load(KernelSpace, KernelPageCache, *file.GetValue());
         Result<void> started = loaded
@@ -737,11 +834,12 @@ namespace Kernel {
     }
 
     /**
-     * @brief Turns on the keyboard, and starts showing what is typed.
+     * @brief Starts showing what is typed.
      * @details Without a keyboard, only says so.
+     * @param hasKeyboard Whether there is one.
      */
-    void StartKeyboard() {
-      if (!KernelKeyboard.Start()) {
+    void StartKeyboardEcho(bool hasKeyboard) {
+      if (!hasKeyboard) {
         PrintLine("Keyboard: not found");
       } else if (!KernelScheduler.Start(EchoThread)) {
         Panic("Main: no memory for the keyboard thread");
@@ -754,15 +852,20 @@ namespace Kernel {
   /**
    * @brief The kernel's C++ entry point, called by the arch entry code.
    * @details
-   *   Brings up the console on the serial port, the direct map, the screen, the
-   *   processor's exception handling and the interrupt controller, then memory
+   *   Has the arch code list the machine's devices, and starts each when the
+   *   part of the kernel that needs it is ready. First come the devices that
+   *   show text, for the console. Then it brings up the direct map, the
+   *   processor's exception handling, the interrupt controller, and memory
    *   management: the page allocator, page cache and heap, and the kernel's
-   *   mapping area. Then starts the scheduler, which makes this code the first
-   *   thread, starts the clock and enables interrupts. Reports the memory it
-   *   found and the clock, mounts the files that the bootloader loaded, runs a
-   *   first program, starts a thread that shows what is typed on the keyboard,
-   *   then finishes this one. The processor goes on running whatever threads
-   *   are ready, and halts between interrupts when there are none.
+   *   mapping area. Then it starts the scheduler, which makes this code the
+   *   first thread, starts the clock, enables interrupts and starts the
+   *   keyboard.
+   *
+   *   Reports the memory it found, the clock and the devices, mounts the files
+   *   that the bootloader loaded, runs the first program, starts a thread that
+   *   shows what is typed on the keyboard, then finishes this one. The
+   *   processor goes on running whatever threads are ready, and halts between
+   *   interrupts when there are none.
    *
    *   Panics if a Multiboot2 bootloader did not start the kernel, since the
    *   memory map comes from it.
@@ -774,9 +877,8 @@ namespace Kernel {
     UInt32 bootloaderMagic,
     UIntPtr bootInformation
   ) {
-    Arch::SerialCOM1.Initialize();
-
-    AddOutputSink(Arch::SerialCOM1);
+    Arch::AddDevices(KernelDevices);
+    StartOutputDevices();
 
     if (bootloaderMagic != Multiboot2Information::BootloaderMagic) {
       Panic("Main: not started by a Multiboot2 bootloader");
@@ -785,15 +887,14 @@ namespace Kernel {
       BootMemoryMap map;
 
       Arch::PhysicalMemory::InitializeDirectMap();
-      Arch::KernelDisplay.Initialize();
-
-      AddOutputSink(Arch::KernelDisplay);
-
       Arch::InitializeCPU();
-      Arch::KernelInterruptController.Initialize();
+      KernelInterrupts.Start(
+        KernelDevices.GetRequired<InterruptControllerDevice>()
+      );
 
       Multiboot2Information information =
         GetBootInformation(informationAddress);
+      BootOptions options(information.GetOptions());
 
       ReadBootMemoryMap(informationAddress, information, map);
       InitializeMemory(map);
@@ -804,7 +905,7 @@ namespace Kernel {
       }
 
       KernelScheduler.Initialize(KernelSpace);
-      KernelClock.Start();
+      KernelClock.Start(KernelDevices.GetRequired<TimerDevice>());
 
       Arch::EnableInterrupts();
 
@@ -815,11 +916,14 @@ namespace Kernel {
         CheckUserSpaces();
       }
 
+      bool hasKeyboard = StartKeyboardDevices();
+
       ReportMemory();
       ReportClock();
+      ReportDevices();
       MountBootFiles(information);
-      RunHelloProgram();
-      StartKeyboard();
+      RunFirstProgram(options);
+      StartKeyboardEcho(hasKeyboard);
 
       KernelScheduler.Exit();
     }

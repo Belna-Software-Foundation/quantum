@@ -6,8 +6,8 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <Handle.hpp>
 #include <Memory/Types.hpp>
-#include <Processes/Handle.hpp>
 #include <Processes/HandleTable.hpp>
 #include <Processes/KernelObject.hpp>
 #include <Processes/SystemCalls.hpp>

@@ -7,7 +7,7 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
-#include <Sync/Atomic.hpp>
+#include <Atomic.hpp>
 #include <Testing/Framework/TestCase.hpp>
 #include <Testing/Framework/TestRunner.hpp>
 

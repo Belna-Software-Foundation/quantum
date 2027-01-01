@@ -9,14 +9,15 @@
 #include <Arch/x86/CPU.hpp>
 #include <Arch/x86/i586/Interrupts/Exceptions.hpp>
 #include <Arch/x86/i586/Interrupts/Interrupts.hpp>
-#include <Arch/x86/Interrupts/InterruptController.hpp>
+#include <Arch/x86/Interrupts/Intel8259Device.hpp>
+#include <Interrupts/InterruptDispatcher.hpp>
 #include <Panic.hpp>
 #include <Processes/SystemCalls.hpp>
 
 namespace Kernel::Arch::x86 {
   static_assert(
-    InterruptController::FirstVector == ExceptionVectorCount &&
-    InterruptController::FirstVector + InterruptController::LineCount ==
+    Intel8259Device::FirstVector == ExceptionVectorCount &&
+    Intel8259Device::FirstVector + Intel8259Device::LineCount ==
       SystemCallVector &&
     SystemCallVector + 1 == InterruptEntryCount,
     "Interrupts.asm has an entry for each exception, each line and the "
@@ -64,8 +65,8 @@ namespace Kernel::Arch::x86 {
     } else if (frame.Vector == SystemCallVector) {
       HandleSystemCallInterrupt(frame);
     } else {
-      KernelInterruptController.HandleInterrupt(
-        frame.Vector - InterruptController::FirstVector
+      KernelInterrupts.HandleInterrupt(
+        frame.Vector - Intel8259Device::FirstVector
       );
     }
   }

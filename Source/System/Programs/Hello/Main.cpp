@@ -14,8 +14,6 @@
 #include <StringView.hpp>
 #include <Types.hpp>
 
-using Kernel::Result;
-using Kernel::StringView;
 using Runtime::ObjectHandle;
 
 namespace {

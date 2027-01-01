@@ -8,25 +8,25 @@
 
 #pragma once
 
-#include <Interrupts/IInterruptHandler.hpp>
 #include <LinkedList.hpp>
 #include <Sync/Spinlock.hpp>
 #include <Threads/WaitQueue.hpp>
+#include <Time/ITickListener.hpp>
+#include <Time/TimerDevice.hpp>
 #include <Types.hpp>
 
 namespace Kernel {
   /**
    * @brief Counts timer ticks since the timer started.
    * @details
-   *   The clock handles the timer's interrupt itself: each one is a tick. The
-   *   count is 64 bits, so it does not wrap in any uptime that matters, and is
-   *   read and updated atomically, so a tick from an interrupt never tears a
-   *   read.
+   *   A @ref TimerDevice tells the clock about each tick. The count is 64
+   *   bits, so it does not wrap in any uptime that matters, and is read and
+   *   updated atomically, so a tick from an interrupt never tears a read.
    *
    *   Threads that sleep are kept in the order they wake, so a tick only looks
    *   at the first of them.
    */
-  class Clock final : public IInterruptHandler {
+  class Clock final : public ITickListener {
     public:
       /**
        * @brief The ticks per second the timer is started at.
@@ -39,20 +39,20 @@ namespace Kernel {
       );
 
       /**
-       * @brief Starts the arch timer at @ref TickFrequency, with this clock
-       *        counting its ticks.
+       * @brief Starts a timer at @ref TickFrequency, with this clock counting
+       *        its ticks.
        * @details
-       *   Call once, after the interrupt controller is set up. Ticks arrive
-       *   once interrupts are enabled. Panics if the timer's interrupt line
-       *   already has a handler.
+       *   Call once, after @ref KernelInterrupts has started. Ticks arrive
+       *   once interrupts are enabled. Panics if the timer does not start.
+       * @param timer The timer.
        */
-      void Start();
+      void Start(TimerDevice& timer);
 
       /**
-       * @brief Handles the timer's interrupt by counting a tick, here and
-       *        against the running thread's time slice.
+       * @brief Counts a tick of the timer, here and against the running
+       *        thread's time slice.
        */
-      void HandleInterrupt() override;
+      void HandleTick() override;
 
       /**
        * @brief Counts one tick, and wakes the threads whose time has come.
@@ -147,7 +147,7 @@ namespace Kernel {
   };
 
   /**
-   * @brief The kernel's clock, driven by the arch timer once started.
+   * @brief The kernel's clock, driven by the machine's timer once started.
    * @details Constant initialized: no constructor runs for globals.
    */
   extern Clock KernelClock;

@@ -9,12 +9,12 @@
 #include <string>
 
 #include <Console/ConsoleStream.hpp>
-#include <FileSystems/ArchiveFileSystem.hpp>
 #include <FileSystems/FileTree.hpp>
+#include <FileSystems/Tar/TarFileSystem.hpp>
 #include <Processes/SystemCalls.hpp>
 #include <Testing/Framework/Test.hpp>
 #include <Testing/Host/Console/ConsoleCapture.hpp>
-#include <Testing/Host/FileSystems/ArchiveBuilder.hpp>
+#include <Testing/Host/FileSystems/Tar/TarBuilder.hpp>
 #include <Testing/Host/Processes/ProcessMachine.hpp>
 
 using namespace Kernel;
@@ -79,12 +79,12 @@ namespace {
       /**
        * @brief The archive with the file.
        */
-      ArchiveBuilder Archive;
+      TarBuilder Archive;
 
       /**
        * @brief The file system.
        */
-      ArchiveFileSystem Files;
+      TarFileSystem Files;
 
       /**
        * @brief The tree.

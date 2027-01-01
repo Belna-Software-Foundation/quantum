@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include <Input/KeyEvent.hpp>
+#include <Input/KeyMovement.hpp>
 #include <Types.hpp>
 
 namespace Kernel {
@@ -25,12 +25,11 @@ namespace Kernel {
       /**
        * @brief Takes the next byte.
        * @param scanCode The byte.
-       * @return
-       *   The key that the byte completes, and whether it was pressed. The
-       *   other members are not set. The key is @ref Key::None if the byte is
-       *   only part of a sequence, or not from a key known here.
+       * @return The key that the byte completes, and how it moved. The key is
+       *         @ref Key::None if the byte is only part of a sequence, or not
+       *         from a key known here.
        */
-      [[nodiscard]] KeyEvent Decode(UInt8 scanCode);
+      [[nodiscard]] KeyMovement Decode(UInt8 scanCode);
 
     private:
       /**

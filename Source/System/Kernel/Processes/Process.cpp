@@ -11,10 +11,16 @@
 #include <Panic.hpp>
 #include <Processes/ELFImage.hpp>
 #include <Processes/Process.hpp>
+#include <Utility.hpp>
 
 namespace Kernel {
-  Process::Process(const char* name)
-    : Name(name), MainThread(name, Entry, *this) {}
+  Process::Process(StringView name) : MainThread(Name, Entry, *this) {
+    Size length = name.GetLength() < MaximumNameLength
+      ? name.GetLength()
+      : MaximumNameLength;
+
+    CopyMemory(Name, name.GetData(), length);
+  }
 
   Process* Process::GetCurrent() {
     const Thread* thread = Thread::GetCurrent();

@@ -7,9 +7,8 @@
  */
 
 #include <Arch.hpp>
-#include <Interrupts/InterruptDispatcher.hpp>
+#include <Atomic.hpp>
 #include <Panic.hpp>
-#include <Sync/Atomic.hpp>
 #include <Sync/SpinlockGuard.hpp>
 #include <Threads/Scheduler.hpp>
 #include <Time/Clock.hpp>
@@ -17,12 +16,16 @@
 namespace Kernel {
   Clock KernelClock;
 
-  void Clock::Start() {
-    KernelInterrupts.SetHandler(Arch::Timer::InterruptLine, *this);
-    Arch::KernelTimer.Start(TickFrequency);
+  void Clock::Start(TimerDevice& timer) {
+    timer.SetListener(*this);
+    timer.SetFrequency(TickFrequency);
+
+    if (!timer.Start()) {
+      Panic("Clock::Start: the timer does not work");
+    }
   }
 
-  void Clock::HandleInterrupt() {
+  void Clock::HandleTick() {
     Tick();
     KernelScheduler.HandleTick();
   }

@@ -10,9 +10,8 @@
 #include <thread>
 #include <vector>
 
-#include <Arch.hpp>
-#include <Interrupts/InterruptDispatcher.hpp>
 #include <Testing/Framework/Test.hpp>
+#include <Testing/Host/Fakes/FakeTimer.hpp>
 #include <Testing/Host/Threads/SchedulerMachine.hpp>
 #include <Time/Clock.hpp>
 
@@ -66,23 +65,35 @@ TEST(ClockLosesNoTicksFromConcurrentTickers) {
   Expect(clock.GetTicks() == UInt64(ThreadCount) * TicksPerThread);
 }
 
-TEST(ClockStartCountsTheTimersInterrupts) {
+TEST(ClockStartCountsTheTimersTicks) {
+  FakeTimer timer;
   Clock clock;
-  UInt32 line = Arch::Timer::InterruptLine;
 
-  Arch::KernelInterruptController.Initialize();
-  clock.Start();
+  // Nobody listens yet.
+  timer.Tick();
+  clock.Start(timer);
 
-  Expect(Arch::KernelTimer.GetFrequency() == Clock::TickFrequency);
-  Expect(KernelInterrupts.HasHandler(line));
-  Expect(!Arch::KernelInterruptController.IsMasked(line));
+  Expect(timer.GetState() == DeviceState::Running);
+  Expect(timer.GetFrequency() == Clock::TickFrequency);
+  Expect(clock.GetTicks() == 0);
 
-  Arch::KernelInterruptController.HandleInterrupt(line);
-  Arch::KernelInterruptController.HandleInterrupt(line);
+  timer.Tick();
+  timer.Tick();
 
   Expect(clock.GetTicks() == 2);
+}
 
-  KernelInterrupts.ClearHandler(line);
+TEST(ClockStartPanicsWithoutAWorkingTimer) {
+  FakeTimer missing;
+  FakeTimer running;
+  Clock clock;
+
+  missing.IsPresent = false;
+
+  Assert(running.Start().HasValue());
+
+  ExpectPanic(clock.Start(missing));
+  ExpectPanic(clock.Start(running));
 }
 
 TEST(ClockSleepWaitsForEnoughTicks) {

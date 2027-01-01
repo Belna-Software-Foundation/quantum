@@ -137,17 +137,17 @@ namespace Kernel {
     }
   }
 
-  KeyEvent ScanCodeDecoder::Decode(UInt8 scanCode) {
-    KeyEvent event;
+  KeyMovement ScanCodeDecoder::Decode(UInt8 scanCode) {
+    KeyMovement movement;
     UInt8 code = scanCode & static_cast<UInt8>(~ReleasedBit);
 
-    event.IsPressed = (scanCode & ReleasedBit) == 0;
+    movement.IsPressed = (scanCode & ReleasedBit) == 0;
 
     if (PauseBytesLeft > 0) {
       --PauseBytesLeft;
 
       if (PauseBytesLeft == 0) {
-        event.Code = Key::Pause;
+        movement.Code = Key::Pause;
       }
     } else if (scanCode == PausePrefix) {
       PauseBytesLeft = PauseByteCount;
@@ -156,11 +156,11 @@ namespace Kernel {
       IsExtended = true;
     } else if (IsExtended) {
       IsExtended = false;
-      event.Code = FindExtendedKey(code);
+      movement.Code = FindExtendedKey(code);
     } else if (code < PlainCodeCount) {
-      event.Code = Keys[code];
+      movement.Code = Keys[code];
     }
 
-    return event;
+    return movement;
   }
 }

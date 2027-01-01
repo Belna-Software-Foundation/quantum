@@ -19,8 +19,10 @@ namespace Kernel {
   /**
    * @brief Reads the boot information structure a Multiboot2 bootloader
    *        passes to the kernel.
-   * @details The structure is a size, then a list of tags. Only the tags the
-   *          kernel uses so far are read: the memory map and the modules.
+   * @details
+   *   The structure is a size, then a list of tags. Only the tags the kernel
+   *   uses so far are read: the kernel's options, the memory map and the
+   *   modules.
    */
   class Multiboot2Information {
     public:
@@ -58,6 +60,16 @@ namespace Kernel {
        * @return Its size in bytes, tags included.
        */
       [[nodiscard]] Size GetSize() const;
+
+      /**
+       * @brief Returns what the bootloader's configuration has after the name
+       *        of the kernel's file.
+       * @details Panics if a tag is malformed. See @ref BootOptions for what
+       *          the kernel makes of it.
+       * @return The text, which is part of the structure. Empty if there is
+       *         none.
+       */
+      [[nodiscard]] StringView GetOptions() const;
 
       /**
        * @brief Adds every region of the bootloader's memory map to `map`.

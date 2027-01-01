@@ -6,6 +6,7 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <string>
 #include <vector>
 
 #include <Arch.hpp>
@@ -136,6 +137,20 @@ TEST(ProcessFailsCleanlyWithoutMemory) {
   FreeAll(machine.Memory.Allocator, taken);
 
   Expect(machine.Memory.FreePages() == freeBefore);
+}
+
+TEST(ProcessKeepsItsOwnCopyOfItsName) {
+  std::string text = "/Programs/Hello and more";
+  std::string longText(Process::MaximumNameLength + 10, 'a');
+  Process process(StringView(text.data(), 15));
+  Process longNamed(StringView(longText.data(), longText.size()));
+
+  text.assign(text.size(), 'x');
+
+  Expect(process.GetName() == std::string("/Programs/Hello"));
+  Expect(
+    longNamed.GetName() == std::string(Process::MaximumNameLength, 'a')
+  );
 }
 
 TEST(ProcessPanicsOnMisuse) {

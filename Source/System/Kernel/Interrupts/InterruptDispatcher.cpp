@@ -6,13 +6,27 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <Atomic.hpp>
 #include <Interrupts/InterruptDispatcher.hpp>
 #include <Panic.hpp>
-#include <Sync/Atomic.hpp>
 #include <Sync/InterruptGuard.hpp>
+#include <Threads/Scheduler.hpp>
 
 namespace Kernel {
   InterruptDispatcher KernelInterrupts;
+
+  void InterruptDispatcher::Start(InterruptControllerDevice& controller) {
+    if (Controller != nullptr) {
+      Panic("InterruptDispatcher::Start: there is a controller already");
+    } else if (controller.GetLineCount() > MaximumLineCount) {
+      Panic("InterruptDispatcher::Start: the controller has too many lines");
+    } else if (!controller.Start()) {
+      Panic("InterruptDispatcher::Start: the controller does not work");
+    } else {
+      Controller = &controller;
+      LineCount = controller.GetLineCount();
+    }
+  }
 
   void InterruptDispatcher::SetHandler(
     UInt32 line,
@@ -26,7 +40,7 @@ namespace Kernel {
     } else {
       entry.Handler = &handler;
 
-      Arch::KernelInterruptController.Unmask(line);
+      Controller->Unmask(line);
     }
   }
 
@@ -37,7 +51,7 @@ namespace Kernel {
     if (entry.Handler == nullptr) {
       Panic("InterruptDispatcher::ClearHandler: the line has no handler");
     } else {
-      Arch::KernelInterruptController.Mask(line);
+      Controller->Mask(line);
 
       entry.Handler = nullptr;
     }
@@ -47,14 +61,24 @@ namespace Kernel {
     return GetLine(line).Handler != nullptr;
   }
 
-  void InterruptDispatcher::Dispatch(UInt32 line) {
+  void InterruptDispatcher::HandleInterrupt(UInt32 line) {
     Line& entry = GetLine(line);
 
-    if (entry.Handler == nullptr) {
-      AtomicAdd(UnhandledCount, 1, MemoryOrder::Relaxed);
+    if (!Controller->BeginInterrupt(line)) {
+      AtomicAdd(SpuriousCount, 1, MemoryOrder::Relaxed);
     } else {
-      entry.Handler->HandleInterrupt();
-      AtomicAdd(entry.HandledCount, 1, MemoryOrder::Relaxed);
+      if (entry.Handler == nullptr) {
+        AtomicAdd(UnhandledCount, 1, MemoryOrder::Relaxed);
+      } else {
+        entry.Handler->HandleInterrupt();
+        AtomicAdd(entry.HandledCount, 1, MemoryOrder::Relaxed);
+      }
+
+      Controller->EndInterrupt(line);
+
+      // This may switch threads and not return for a long time, so it comes
+      // after the controller knows that the interrupt is handled.
+      KernelScheduler.HandleInterruptEnd();
     }
   }
 
@@ -64,6 +88,10 @@ namespace Kernel {
 
   Size InterruptDispatcher::GetUnhandledCount() const {
     return AtomicLoad(UnhandledCount, MemoryOrder::Relaxed);
+  }
+
+  Size InterruptDispatcher::GetSpuriousCount() const {
+    return AtomicLoad(SpuriousCount, MemoryOrder::Relaxed);
   }
 
   InterruptDispatcher::Line& InterruptDispatcher::GetLine(UInt32 line) {

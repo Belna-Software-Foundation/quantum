@@ -7,9 +7,9 @@
  */
 
 #include <Arch.hpp>
+#include <Atomic.hpp>
 #include <Panic.hpp>
 #include <Processes/Process.hpp>
-#include <Sync/Atomic.hpp>
 #include <Threads/Thread.hpp>
 
 namespace Kernel {

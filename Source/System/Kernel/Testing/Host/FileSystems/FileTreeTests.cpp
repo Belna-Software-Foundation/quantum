@@ -8,10 +8,10 @@
 
 #include <string>
 
-#include <FileSystems/ArchiveFileSystem.hpp>
 #include <FileSystems/FileTree.hpp>
+#include <FileSystems/Tar/TarFileSystem.hpp>
 #include <Testing/Framework/Test.hpp>
-#include <Testing/Host/FileSystems/ArchiveBuilder.hpp>
+#include <Testing/Host/FileSystems/Tar/TarBuilder.hpp>
 #include <Testing/Host/Threads/SchedulerMachine.hpp>
 
 using namespace Kernel;
@@ -25,12 +25,12 @@ namespace {
       /**
        * @brief The archive with the files.
        */
-      ArchiveBuilder Archive;
+      TarBuilder Archive;
 
       /**
        * @brief The file system.
        */
-      ArchiveFileSystem Files;
+      TarFileSystem Files;
 
       /**
        * @brief Creates `File`, `Folder/File` and `Folder/Inner/`.
@@ -123,9 +123,9 @@ TEST(FileTreeMountsOverFolders) {
 }
 
 TEST(FileTreeHasALimit) {
-  ArchiveBuilder archive;
-  ArchiveFileSystem root;
-  ArchiveFileSystem empty;
+  TarBuilder archive;
+  TarFileSystem root;
+  TarFileSystem empty;
   FileTree tree;
 
   for (Size index = 0; index < FileTree::MaximumFileSystems; ++index) {

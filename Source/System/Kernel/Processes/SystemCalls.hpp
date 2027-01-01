@@ -9,8 +9,8 @@
 #pragma once
 
 #include <Processes/Process.hpp>
-#include <Processes/SystemCall.hpp>
 #include <Result.hpp>
+#include <SystemCall.hpp>
 #include <Types.hpp>
 
 namespace Kernel {

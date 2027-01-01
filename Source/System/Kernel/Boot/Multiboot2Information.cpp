@@ -125,6 +125,12 @@ namespace Kernel {
     constexpr UInt32 EndTagType = 0;
 
     /**
+     * @brief The type of the tag with the kernel's options, as null-terminated
+     *        text.
+     */
+    constexpr UInt32 OptionsTagType = 1;
+
+    /**
      * @brief The type of a module's tag. There is one for each module.
      */
     constexpr UInt32 ModuleTagType = 3;
@@ -158,6 +164,21 @@ namespace Kernel {
       CopyMemory(&value, bytes, sizeof(ValueType));
 
       return value;
+    }
+
+    /**
+     * @brief Returns the null-terminated text at the end of a tag.
+     * @param tag The tag's first byte.
+     * @param offset Where in the tag the text starts, not past the tag's end.
+     * @return The text, up to the end of the tag if no null character ends it.
+     */
+    StringView GetText(const UInt8* tag, Size offset) {
+      StringView text(
+        reinterpret_cast<const char*>(tag + offset),
+        ReadAt<TagHeader>(tag).Length - offset
+      );
+
+      return text.GetFirst(text.Find('\0'));
     }
 
     /**
@@ -203,6 +224,12 @@ namespace Kernel {
     return ReadAt<InformationHeader>(Start).Length;
   }
 
+  StringView Multiboot2Information::GetOptions() const {
+    const UInt8* tag = FindTag(OptionsTagType, nullptr);
+
+    return tag == nullptr ? StringView() : GetText(tag, sizeof(TagHeader));
+  }
+
   void Multiboot2Information::ReadMemoryMap(BootMemoryMap& map) const {
     const UInt8* tag = FindTag(MemoryMapTagType, nullptr);
 
@@ -219,20 +246,14 @@ namespace Kernel {
     const UInt8* tag = FindTag(ModuleTagType, nullptr);
 
     while (tag != nullptr) {
-      Size length = ReadAt<TagHeader>(tag).Length;
-
-      if (length < sizeof(ModuleTag)) {
+      if (ReadAt<TagHeader>(tag).Length < sizeof(ModuleTag)) {
         Panic("Multiboot2Information: a module's tag is too short");
       } else {
         ModuleTag header = ReadAt<ModuleTag>(tag);
-        StringView text(
-          reinterpret_cast<const char*>(tag + sizeof(ModuleTag)),
-          length - sizeof(ModuleTag)
-        );
 
         if (header.End < header.Start) {
           Panic("Multiboot2Information: a module ends before it starts");
-        } else if (text.GetFirst(text.Find('\0')) == name) {
+        } else if (GetText(tag, sizeof(ModuleTag)) == name) {
           return Result<Module>::Success(
             {
               .Start = PhysicalAddress(header.Start),

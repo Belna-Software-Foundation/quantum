@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include <Processes/Handle.hpp>
+#include <Handle.hpp>
 #include <Processes/KernelObject.hpp>
 #include <Reference.hpp>
 #include <Result.hpp>

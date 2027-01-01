@@ -7,9 +7,9 @@
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
  */
 
+#include <Atomic.hpp>
 #include <Console/OutputBuffer.hpp>
 #include <Panic.hpp>
-#include <Sync/Atomic.hpp>
 #include <Sync/SpinlockGuard.hpp>
 #include <Threads/Thread.hpp>
 

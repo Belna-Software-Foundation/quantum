@@ -13,14 +13,23 @@ you changed. Running it over a whole file reflows code that is already right.
 - C++ is plain `.hpp` / `.cpp`; no C++20 modules. Headers use `#pragma once`.
 - One public type per header, and the header is named after it, in PascalCase
   (`PageAllocator.hpp`).
-- Each project folder (`Source/System/Kernel`, `Source/System/Boot`, ...) is its
-  own codebase. Includes are rooted at that folder:
-  `<Memory/PageAllocator.hpp>`. A project uses another only through its public
-  headers. The kernel's, for programs, are those in `Lib/`,
-  `Processes/Handle.hpp` and `Processes/SystemCall.hpp`.
-- The kernel's `Lib/` is an include root of its own, so its headers are included
-  by name alone: `<Result.hpp>`, not `<Lib/Result.hpp>`. A header there can't
-  share its name with one at the top of the kernel or a standard header.
+- Each project folder (`Source/System/Kernel`, `Source/Libraries/Runtime`, ...)
+  is its own codebase. Includes are rooted at that folder:
+  `<Memory/PageAllocator.hpp>`.
+- `Source/Libraries/` has the code that others are linked with or built on, and
+  `Source/System/` what is built from it: the kernel, the programs and the boot
+  image. A library never uses anything in `Source/System/`.
+  - `Core` is the base of everything, the kernel included. It may use nothing
+    but itself and the compiler.
+  - `KernelInterface` is what the kernel and the programs have to agree on, such
+    as the numbers of system calls. It may use only `Core`. Programs can include
+    nothing else of the kernel, so what both sides need goes here.
+  - `Runtime` is for programs only.
+- The headers of a library are included by name alone, `<Result.hpp>`, so none
+  can share its name with one at the top of another project or a standard
+  header.
+- A subsystem with several implementations of one thing has a folder for each:
+  `FileSystems/Tar/TarFileSystem.hpp`.
 - Every `.hpp`, `.cpp`, `.asm` and `.ld` file starts with a header block:
 
   ```cpp
@@ -63,11 +72,18 @@ then Quantum headers. clang-format enforces this.
   controls of the fakes, and helpers shared between test files.
 - Avoid bare generic type names such as `Object`, `Lock`, `Entry`, `Table` or
   `Handle`.
-- File-local helpers go in an anonymous namespace; shared implementation
-  helpers go in `Kernel::Detail`.
+- There are no `Detail` namespaces. A helper that one `.cpp` needs goes in an
+  anonymous namespace, and one that a class needs is a private member. A helper
+  that several files need is ordinary code: it goes next to what uses it, with a
+  name that is clear by itself and a comment that says who it is for.
 - Architecture code lives in `Kernel::Arch::<arch>` (today `Kernel::Arch::x86`)
   and is always called as `Arch::...` from portable code. Only `Kernel/Arch.hpp`
   chooses the architecture.
+- `Core` is in no namespace, since all code builds on it: write `Result`, not
+  `Core::Result`. That makes its names taken everywhere, so give nothing else
+  the name of something in it, and add to it only what is useful to any code.
+- `KernelInterface` is in `Kernel`, since it names things of the kernel:
+  `Kernel::SystemCall`.
 - Userland libraries each get one top-level namespace, named for the kit, with
   no prefix: `Runtime`, `Interface`, `Storage`, `App`.
 - Namespace bodies are indented, with no blank line after the opening brace or
@@ -364,7 +380,7 @@ every host test build define.
 ## Language use
 
 - Freestanding C++20: no exceptions, no RTTI, no standard library in the kernel.
-  The headers in `Lib/` stand in for it: `Types.hpp`, `Utility.hpp` (`Move`,
+  The headers of `Core` stand in for it: `Types.hpp`, `Utility.hpp` (`Move`,
   `Forward`) and `TypeTraits.hpp`.
 - The kernel runs no global constructors; the linker script checks that
   `.init_array` is empty. Global kernel objects must be constant-initialized.
@@ -375,15 +391,24 @@ every host test build define.
   getter that only returns it (`GetKernelHeap()`) or free functions that only
   forward to it (`AllocateMemory()`, `Sleep()`).
 - State with functions around it is a class with an instance, not a namespace
-  of free functions over file-local variables. A device is a class built from
-  what tells one device from another (`Serial SerialCOM1 {COM1BasePort}`), with
-  a `constexpr` constructor so its globals stay constant-initialized.
+  of free functions over file-local variables.
+- Hardware outside the processor is a `Device`. Its driver is named after the
+  hardware (`Intel8254Device`, `VGADevice`), extends the class for what the
+  device does (`TimerDevice`, `OutputDevice`), and is built from what tells one
+  device from another (`NS16550Device(name, basePort)`), with a `constexpr`
+  constructor so that global devices stay constant-initialized. Portable code
+  never names a driver, its interrupt line or its registers: whoever needs a
+  device gets it as a parameter, and `Main` finds it with `KernelDevices`.
+- A device knows only its hardware. What the kernel makes of that is a class of
+  its own that listens to the device: `KeyboardInput` to each `KeyboardDevice`,
+  `Clock` to its `TimerDevice`.
 - Use an interface when the implementation is chosen at run time
-  (`IOutputSink`, `IInterruptHandler`, `IRunnable`). When it is chosen at build
-  time, as architecture code is, write a plain class with no virtual functions.
-  Hot paths (the allocators) get neither. Share code between related classes
-  with a base class whose destructor is protected and non-virtual
-  (`AddressSpace`, which `KernelAddressSpace` extends).
+  (`IOutputSink`, `IInterruptHandler`, `IRunnable`). Devices are, too. When it
+  is chosen at build time, as the processor's code is (`PageTable`,
+  `ThreadContext`), write a plain class with no virtual functions. Hot paths
+  (the allocators) get neither. Share code between related classes with a base
+  class whose destructor is protected and non-virtual (`AddressSpace`, which
+  `KernelAddressSpace` extends).
 - Don't write a list, a tree, a per-CPU array or a bit array by hand. Use
   `LinkedList`, `LinkedStack`, `BalancedTree`, `CPULocal` and `Bitmap`; a queue
   with a fixed size is a `RingBuffer`. Disable interrupts for a scope with
@@ -402,7 +427,7 @@ every host test build define.
 - Don't use compiler builtins (`__builtin_...`, `__atomic_...`) directly. Each
   one is wrapped once, under a name of our own, in the header it belongs to:
   `VariableArguments.hpp` (`VariableArguments`, `VA_ARG(list, int)`),
-  `Sync/Atomic.hpp` (`AtomicLoad(Count, MemoryOrder::Relaxed)`), `Utility.hpp`
+  `Atomic.hpp` (`AtomicLoad(Count, MemoryOrder::Relaxed)`), `Utility.hpp`
   (`CopyMemory`), `TypeTraits.hpp` and `Macros.hpp` (`Q_TRAP`). Add a wrapper
   if there is none.
 - Mark functions whose result must not be ignored `[[nodiscard]]`, getters

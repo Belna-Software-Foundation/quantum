@@ -190,7 +190,7 @@ namespace Kernel::Arch::x86 {
     /**
      * @brief Handles an interrupt, called by the entry code.
      * @details Exceptions go to @ref HandleException, the controller's lines to
-     *          @ref InterruptController::HandleInterrupt, and system calls to
+     *          @ref Kernel::KernelInterrupts, and system calls to
      *          @ref Kernel::HandleSystemCall.
      * @param frame The saved registers; changes are restored on return.
      */

@@ -132,6 +132,20 @@ namespace {
       }
 
       /**
+       * @brief Appends the tag of the kernel's options.
+       * @param options The options.
+       */
+      void AddOptions(const std::string& options) {
+        Append32(1);
+        Append32(static_cast<UInt32>(8 + options.size() + 1));
+
+        Bytes.insert(Bytes.end(), options.begin(), options.end());
+        Bytes.push_back(0);
+
+        Pad();
+      }
+
+      /**
        * @brief Ends the structure and returns its bytes.
        * @return The structure, 8-byte aligned.
        */
@@ -293,6 +307,24 @@ TEST(Multiboot2InformationPanicsOnMalformedTags) {
 
   ExpectPanic(tooShortInformation.ReadMemoryMap(map));
   ExpectPanic(shortEntriesInformation.ReadMemoryMap(map));
+}
+
+TEST(Multiboot2InformationReturnsTheOptions) {
+  InformationBuilder none;
+  InformationBuilder empty;
+  InformationBuilder some;
+
+  // A tag with no room for even the null character.
+  empty.AddTag(1, 8);
+  some.AddMemoryMap({{0x10'0000, 0x10'0000, Available, 0}});
+  some.AddOptions("FirstProgram=/Programs/Hello");
+
+  Expect(Multiboot2Information(none.Finish()).GetOptions().IsEmpty());
+  Expect(Multiboot2Information(empty.Finish()).GetOptions().IsEmpty());
+  Expect(
+    Multiboot2Information(some.Finish()).GetOptions() ==
+    "FirstProgram=/Programs/Hello"
+  );
 }
 
 TEST(Multiboot2InformationFindsModulesByName) {

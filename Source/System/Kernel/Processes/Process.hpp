@@ -10,13 +10,14 @@
 #pragma once
 
 #include <FileSystems/INode.hpp>
+#include <Handle.hpp>
 #include <Memory/KernelAddressSpace.hpp>
 #include <Memory/PageCache.hpp>
 #include <Memory/Types.hpp>
 #include <Memory/UserAddressSpace.hpp>
-#include <Processes/Handle.hpp>
 #include <Processes/HandleTable.hpp>
 #include <Result.hpp>
+#include <StringView.hpp>
 #include <Threads/IRunnable.hpp>
 #include <Threads/Scheduler.hpp>
 #include <Threads/Thread.hpp>
@@ -85,10 +86,17 @@ namespace Kernel {
       static constexpr Size StackSize = 64 * 1024;
 
       /**
-       * @brief Creates a process without a program.
-       * @param name A name for reports, which must outlive the process.
+       * @brief The most characters of a name that are kept.
        */
-      explicit Process(const char* name);
+      static constexpr Size MaximumNameLength = 63;
+
+      /**
+       * @brief Creates a process without a program.
+       * @param name A name for reports, such as the path of the program's file.
+       *             The process keeps its first @ref MaximumNameLength
+       *             characters.
+       */
+      explicit Process(StringView name);
 
       Process(const Process&) = delete;
       Process& operator=(const Process&) = delete;
@@ -220,9 +228,9 @@ namespace Kernel {
       };
 
       /**
-       * @brief The process's name, for reports.
+       * @brief The process's name, for reports, and a null character.
        */
-      const char* Name;
+      char Name[MaximumNameLength + 1] = {};
 
       /**
        * @brief Whether and how the program has ended.

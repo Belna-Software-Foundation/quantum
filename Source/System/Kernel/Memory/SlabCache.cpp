@@ -8,11 +8,11 @@
  */
 
 #include <Arch.hpp>
+#include <Atomic.hpp>
 #include <Debug.hpp>
 #include <Memory/SlabCache.hpp>
 #include <New.hpp>
 #include <Panic.hpp>
-#include <Sync/Atomic.hpp>
 #include <Sync/SpinlockGuard.hpp>
 
 namespace Kernel {
