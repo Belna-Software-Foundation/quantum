@@ -72,6 +72,26 @@ class Bitmap {
     }
 
     /**
+     * @brief Finds the last bit that is set.
+     * @details Looks at whole words, so it is fast even for a large bitmap with
+     *          few bits set.
+     * @param bitCount The number of bits in the bitmap. No bit after them in
+     *                 the last word may be set.
+     * @return The bit's index, or `bitCount` if no bit is set.
+     */
+    [[nodiscard]] constexpr Size FindLast(Size bitCount) const {
+      for (Size word = GetWordCount(bitCount); word > 0; --word) {
+        UInt32 bits = Words[word - 1];
+
+        if (bits != 0) {
+          return word * BitsPerWord - 1 - CountLeadingZeros(bits);
+        }
+      }
+
+      return bitCount;
+    }
+
+    /**
      * @brief Sets a bit to 1.
      * @param index The bit's index.
      */
@@ -126,6 +146,15 @@ class Bitmap {
      * @brief The words that hold the bits, bit 0 of word 0 first.
      */
     UInt32* Words = nullptr;
+
+    /**
+     * @brief Counts the bits above the highest one that is set.
+     * @param word The word, not 0.
+     * @return The number of zeros, below @ref BitsPerWord.
+     */
+    [[nodiscard]] static constexpr Size CountLeadingZeros(UInt32 word) {
+      return static_cast<Size>(__builtin_clz(word));
+    }
 
     /**
      * @brief Returns the mask that selects a bit within its word.

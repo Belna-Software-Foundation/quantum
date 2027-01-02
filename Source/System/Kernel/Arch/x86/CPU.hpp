@@ -1,7 +1,7 @@
 /**
  * @file System/Kernel/Arch/x86/CPU.hpp
- * @brief Declares the x86 processor primitives: setup, interrupt control, spin
- *        hints and halt.
+ * @brief Declares the x86 processor primitives: setup, interrupt control, the
+ *        cycle counter, spin hints and halt.
  * @details Portable code reaches them as `Arch::...`; LTO inlines them into
  *          callers.
  * @author Brandon Belna (bbelna@aol.com)
@@ -10,6 +10,8 @@
  */
 
 #pragma once
+
+#include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
   /**
@@ -55,6 +57,16 @@ namespace Kernel::Arch::x86 {
    * @param wereEnabled The value @ref SaveAndDisableInterrupts returned.
    */
   void RestoreInterrupts(bool wereEnabled);
+
+  /**
+   * @brief Returns how many clock cycles this processor has counted (`RDTSC`).
+   * @details
+   *   For measuring times far shorter than a timer tick. The count starts at
+   *   any value, each processor has its own, and how long a cycle takes depends
+   *   on the processor.
+   * @return The count, which only goes up.
+   */
+  [[nodiscard]] UInt64 ReadCycleCounter();
 
   /**
    * @brief Tells the processor the caller is spinning on a lock.

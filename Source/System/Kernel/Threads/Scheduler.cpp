@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Threads/Scheduler.cpp
- * @brief Implements the scheduler, which decides which thread runs.
+ * @brief Implements the scheduler, which shares the processor between threads.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -30,6 +30,7 @@ namespace Kernel {
       } else {
         BootThread.Owner = this;
         processor.Idle = &IdleThread;
+        processor.Timer.Start();
         Arch::GetCurrentCPU().CurrentThread = &BootThread;
       }
     }
@@ -41,7 +42,8 @@ namespace Kernel {
     if (prepared) {
       SpinlockGuard guard(Lock);
 
-      AddReady(thread);
+      Ready.AddNew(thread);
+      RequestSwitchTo(thread);
     }
 
     return prepared;
@@ -52,7 +54,16 @@ namespace Kernel {
 
     InterruptGuard guard;
 
-    SwitchToNext();
+    Lock.Lock();
+
+    if (Ready.IsEmpty()) {
+      Lock.Unlock();
+    } else {
+      ChargeCurrent();
+      Ready.AddYielding(*Thread::GetCurrent());
+
+      SwitchTo(TakeNext());
+    }
   }
 
   void Scheduler::Join(Thread& thread) {
@@ -74,6 +85,7 @@ namespace Kernel {
       } else {
         thread.Joiner = current;
 
+        ChargeCurrent();
         SwitchTo(TakeNext());
       }
     }
@@ -82,43 +94,55 @@ namespace Kernel {
   void Scheduler::Exit() {
     RequireSwitchable();
 
-    Arch::DisableInterrupts();
-    Lock.Lock();
-
     Thread& current = *Thread::GetCurrent();
 
-    Processors.GetCurrent().Exiting = &current;
+    if (!current.HeldMutexes.IsEmpty()) {
+      Panic("Scheduler::Exit: the thread still holds a mutex");
+    } else {
+      Arch::DisableInterrupts();
+      Lock.Lock();
 
-    // The joiner can't run before the switch is complete and the thread is
-    // marked finished, since the lock is held until then.
-    if (current.Joiner != nullptr) {
-      AddReady(*current.Joiner);
+      Processors.GetCurrent().Exiting = &current;
+
+      ChargeCurrent();
+
+      // The joiner can't run before the switch is complete and the thread is
+      // marked finished, since the lock is held until then.
+      if (current.Joiner != nullptr) {
+        Ready.AddWoken(*current.Joiner);
+      }
+
+      SwitchTo(TakeNext());
+
+      Panic("Scheduler::Exit: a finished thread ran again");
     }
-
-    SwitchTo(TakeNext());
-
-    Panic("Scheduler::Exit: a finished thread ran again");
   }
 
   void Scheduler::HandleTick() {
     ProcessorThreads& processor = Processors.GetCurrent();
+    Thread* current = Thread::GetCurrent();
 
-    if (Thread::GetCurrent() == nullptr) {
-      return;
-    } else {
-      if (processor.TicksUsed < TimeSlice) {
-        ++processor.TicksUsed;
-      }
+    if (current != nullptr) {
+      SpinlockGuard guard(Lock);
 
-      if (processor.TicksUsed == TimeSlice) {
-        processor.SwitchRequested = true;
+      processor.Timer.HandleTick();
+
+      // The idle thread has no turns: it runs until another thread is ready.
+      if (current != processor.Idle) {
+        ChargeCurrent();
+
+        if (Ready.IsTurnOver(*current)) {
+          Arch::GetCurrentCPU().SwitchRequested = true;
+        }
       }
     }
   }
 
-  void Scheduler::HandleInterruptEnd() {
-    if (Processors.GetCurrent().SwitchRequested) {
-      SwitchToNext();
+  void Scheduler::SwitchIfRequested() {
+    const PerCPU& processor = Arch::GetCurrentCPU();
+
+    if (processor.SwitchRequested) {
+      processor.CurrentThread->GetScheduler().SwitchNow();
     }
   }
 
@@ -132,6 +156,7 @@ namespace Kernel {
     if (!wereEnabled) {
       Panic("Scheduler::Block: a thread waited inside another lock");
     } else {
+      ChargeCurrent();
       SwitchTo(TakeNext());
 
       Arch::EnableInterrupts();
@@ -142,7 +167,18 @@ namespace Kernel {
   void Scheduler::Unblock(Thread& thread) {
     SpinlockGuard guard(Lock);
 
-    AddReady(thread);
+    Ready.AddWoken(thread);
+    RequestSwitchTo(thread);
+  }
+
+  void Scheduler::SetPriority(Thread& thread, ThreadPriority priority) {
+    SpinlockGuard guard(Lock);
+
+    Ready.SetPriority(thread, priority);
+
+    if (thread.IsReady) {
+      RequestSwitchTo(thread);
+    }
   }
 
   void Scheduler::IdleLoop::Run() {
@@ -156,6 +192,8 @@ namespace Kernel {
       Panic("Scheduler: used before Initialize");
     } else if (thread.Owner != nullptr) {
       Panic("Scheduler: the thread was started before");
+    } else if (static_cast<Size>(thread.Priority) >= ThreadPriorityCount) {
+      Panic("Scheduler: there is no such priority");
     } else {
       Result<void> allocated = thread.Stack.Allocate(*DefaultSpace);
 
@@ -176,67 +214,78 @@ namespace Kernel {
     }
   }
 
-  void Scheduler::AddReady(Thread& thread) {
+  void Scheduler::ChargeCurrent() {
     ProcessorThreads& processor = Processors.GetCurrent();
+    Thread& current = *Thread::GetCurrent();
+    UInt32 time = processor.Timer.Restart();
 
-    ReadyThreads.AddLast(thread);
+    if (&current != processor.Idle) {
+      Ready.CountTime(current, time);
+    }
+  }
 
-    // The idle thread never yields. Only an interrupt handler can get here
-    // while it runs, so the switch happens when the interrupt ends.
-    if (Thread::GetCurrent() == processor.Idle) {
-      processor.SwitchRequested = true;
+  void Scheduler::SwitchNow() {
+    Lock.Lock();
+
+    if (Ready.IsEmpty()) {
+      Arch::GetCurrentCPU().SwitchRequested = false;
+
+      Lock.Unlock();
+    } else {
+      Thread& current = *Thread::GetCurrent();
+
+      ChargeCurrent();
+
+      if (&current != Processors.GetCurrent().Idle) {
+        Ready.AddInterrupted(current);
+      }
+
+      SwitchTo(TakeNext());
+    }
+  }
+
+  void Scheduler::RequestSwitchTo(const Thread& thread) {
+    const Thread* current = Thread::GetCurrent();
+
+    // To compare the two, the current thread's time must be up to date.
+    ChargeCurrent();
+
+    if (
+      current == Processors.GetCurrent().Idle ||
+      ReadyQueue::IsMoreUrgent(thread, *current)
+    ) {
+      Arch::GetCurrentCPU().SwitchRequested = true;
     }
   }
 
   Thread& Scheduler::TakeNext() {
-    Thread* next = ReadyThreads.GetFirst();
+    Thread* next = Ready.TakeNext();
 
-    if (next == nullptr) {
-      return *Processors.GetCurrent().Idle;
-    } else {
-      ReadyThreads.Remove(*next);
+    // Whichever thread the switch was for, this is the most urgent one.
+    Arch::GetCurrentCPU().SwitchRequested = false;
 
-      return *next;
-    }
-  }
-
-  void Scheduler::SwitchToNext() {
-    Lock.Lock();
-
-    ProcessorThreads& processor = Processors.GetCurrent();
-    Thread& current = *Thread::GetCurrent();
-
-    processor.SwitchRequested = false;
-
-    if (ReadyThreads.IsEmpty()) {
-      Lock.Unlock();
-    } else {
-      Thread& next = TakeNext();
-
-      if (&current != processor.Idle) {
-        ReadyThreads.AddLast(current);
-      }
-
-      SwitchTo(next);
-    }
+    return next != nullptr ? *next : *Processors.GetCurrent().Idle;
   }
 
   void Scheduler::SwitchTo(Thread& next) {
     Thread& previous = *Thread::GetCurrent();
     AddressSpace& nextSpace = GetActiveSpace(next);
 
-    // Activating it makes the processor forget the translations it has cached,
-    // so only do it if it is another one.
-    if (&nextSpace != &GetActiveSpace(previous)) {
-      nextSpace.Activate();
+    if (&next == &previous) {
+      Lock.Unlock();
+    } else {
+      // Activating it makes the processor forget the translations it has
+      // cached, so only do it if it is another one.
+      if (&nextSpace != &GetActiveSpace(previous)) {
+        nextSpace.Activate();
+      }
+
+      Arch::GetCurrentCPU().CurrentThread = &next;
+
+      previous.Context.SwitchTo(next.Context);
+
+      FinishSwitch();
     }
-
-    Arch::GetCurrentCPU().CurrentThread = &next;
-    Processors.GetCurrent().TicksUsed = 0;
-
-    previous.Context.SwitchTo(next.Context);
-
-    FinishSwitch();
   }
 
   AddressSpace& Scheduler::GetActiveSpace(const Thread& thread) const {

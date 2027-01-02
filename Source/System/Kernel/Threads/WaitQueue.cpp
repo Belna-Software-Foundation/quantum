@@ -45,6 +45,23 @@ namespace Kernel {
     }
   }
 
+  ThreadPriority WaitQueue::GetHighestPriority() const {
+    RequireLocked();
+
+    ThreadPriority highest = ThreadPriority::Idle;
+    const Thread* thread = Waiting.GetFirst();
+
+    while (thread != nullptr) {
+      if (thread->GetPriority() > highest) {
+        highest = thread->GetPriority();
+      }
+
+      thread = thread->Next;
+    }
+
+    return highest;
+  }
+
   void WaitQueue::RequireLocked() const {
     if (!Lock.IsLocked()) {
       Panic("WaitQueue: the queue's lock is not held");

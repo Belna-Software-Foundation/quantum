@@ -18,6 +18,7 @@
 #include <Testing/Host/Fakes/FakePageTable.hpp>
 #include <Testing/Host/Memory/PageAllocatorTesting.hpp>
 #include <Testing/Host/Threads/SchedulerMachine.hpp>
+#include <Threads/FairQueue.hpp>
 
 using namespace Kernel;
 using namespace Kernel::Testing;
@@ -115,7 +116,7 @@ TEST(UserAddressSpacesDoNotSeeEachOther) {
       for (UInt32 round = 0; round < 50; ++round) {
         *value = seed + round;
 
-        for (UInt32 tick = 0; tick < Scheduler::TimeSlice; ++tick) {
+        for (UInt32 tick = 0; tick < FairQueue::TargetLatency; ++tick) {
           machine.Tick();
         }
 

@@ -78,7 +78,7 @@ namespace Kernel {
 
       // This may switch threads and not return for a long time, so it comes
       // after the controller knows that the interrupt is handled.
-      KernelScheduler.HandleInterruptEnd();
+      Scheduler::SwitchIfRequested();
     }
   }
 

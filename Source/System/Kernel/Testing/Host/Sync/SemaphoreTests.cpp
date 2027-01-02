@@ -14,6 +14,7 @@
 #include <Sync/Semaphore.hpp>
 #include <Testing/Framework/Test.hpp>
 #include <Testing/Host/Threads/SchedulerMachine.hpp>
+#include <Threads/FairQueue.hpp>
 
 using namespace Kernel;
 using namespace Kernel::Testing;
@@ -45,7 +46,7 @@ TEST(SemaphoreLimitsHowManyThreadsGoOn) {
       ++visits;
       most = std::max(most, inside);
 
-      for (UInt32 tick = 0; tick < Scheduler::TimeSlice; ++tick) {
+      for (UInt32 tick = 0; tick < FairQueue::TargetLatency; ++tick) {
         machine.Tick();
       }
 

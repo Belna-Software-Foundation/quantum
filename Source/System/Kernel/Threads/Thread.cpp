@@ -13,8 +13,14 @@
 #include <Threads/Thread.hpp>
 
 namespace Kernel {
-  Thread::Thread(const char* name, IRunnable& body, Process& process)
-    : Name(name),
+  Thread::Thread(
+    const char* name,
+    IRunnable& body,
+    Process& process,
+    ThreadPriority priority
+  ) : Name(name),
+      OwnPriority(priority),
+      Priority(priority),
       Body(&body),
       Space(&process.GetMemory()),
       Program(&process) {}

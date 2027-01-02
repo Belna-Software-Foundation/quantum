@@ -67,6 +67,35 @@ TEST(BitmapAtomicChangesReportTheBitBefore) {
   Expect(words[1] == 0);
 }
 
+TEST(BitmapFindsTheLastBit) {
+  constexpr Size BitCount = 70;
+
+  UInt32 words[Bitmap::GetWordCount(BitCount)] = {};
+  Bitmap bitmap(words);
+
+  Expect(bitmap.FindLast(BitCount) == BitCount);
+
+  // Every new bit is after those before it.
+  for (Size index = 0; index < BitCount; ++index) {
+    bitmap.Set(index);
+
+    Expect(bitmap.FindLast(BitCount) == index);
+  }
+
+  for (Size index = BitCount - 1; index > 0; --index) {
+    bitmap.Clear(index);
+
+    Expect(bitmap.FindLast(BitCount) == index - 1);
+  }
+
+  // Bits before the last one make no difference.
+  bitmap.ClearAll(BitCount);
+  bitmap.Set(3);
+  bitmap.Set(40);
+
+  Expect(bitmap.FindLast(BitCount) == 40);
+}
+
 TEST(BitmapCopiesShareTheirWords) {
   UInt32 words[1] = {};
   Bitmap bitmap(words);

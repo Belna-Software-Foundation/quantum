@@ -32,6 +32,15 @@ namespace Kernel::Arch::x86 {
     }
   }
 
+  UInt64 ReadCycleCounter() {
+    UInt32 low;
+    UInt32 high;
+
+    asm volatile("rdtsc" : "=a"(low), "=d"(high));
+
+    return (static_cast<UInt64>(high) << 32) | low;
+  }
+
   void SpinWaitHint() {
     // PAUSE is encoded as REP NOP, which pre-Pentium 4 CPUs run as a NOP.
     asm volatile("pause");

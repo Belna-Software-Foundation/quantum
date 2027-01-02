@@ -9,13 +9,16 @@
 #pragma once
 
 #include <Arch.hpp>
+#include <LinkedList.hpp>
 #include <Memory/Types.hpp>
 #include <Threads/IRunnable.hpp>
 #include <Threads/KernelStack.hpp>
+#include <Threads/ThreadPriority.hpp>
 #include <Types.hpp>
 
 namespace Kernel {
   class AddressSpace;
+  class Mutex;
   class Process;
   class Scheduler;
 
@@ -37,9 +40,16 @@ namespace Kernel {
        * @brief Creates a thread, without starting it.
        * @param name A name for reports, which must outlive the thread.
        * @param body The work the thread does, which must outlive the thread.
+       * @param priority How important the thread is.
        */
-      constexpr Thread(const char* name, IRunnable& body)
-        : Name(name), Body(&body) {}
+      constexpr Thread(
+        const char* name,
+        IRunnable& body,
+        ThreadPriority priority = ThreadPriority::Normal
+      ) : Name(name),
+          OwnPriority(priority),
+          Priority(priority),
+          Body(&body) {}
 
       /**
        * @brief Creates a thread that runs in an address space, without
@@ -48,9 +58,18 @@ namespace Kernel {
        * @param body The work the thread does, which must outlive the thread.
        * @param space The address space that is active while the thread runs. It
        *              must outlive the thread.
+       * @param priority How important the thread is.
        */
-      constexpr Thread(const char* name, IRunnable& body, AddressSpace& space)
-        : Name(name), Body(&body), Space(&space) {}
+      constexpr Thread(
+        const char* name,
+        IRunnable& body,
+        AddressSpace& space,
+        ThreadPriority priority = ThreadPriority::Normal
+      ) : Name(name),
+          OwnPriority(priority),
+          Priority(priority),
+          Body(&body),
+          Space(&space) {}
 
       /**
        * @brief Creates a thread that belongs to a process, and runs in its
@@ -58,8 +77,14 @@ namespace Kernel {
        * @param name A name for reports, which must outlive the thread.
        * @param body The work the thread does, which must outlive the thread.
        * @param process The process, which must outlive the thread.
+       * @param priority How important the thread is.
        */
-      Thread(const char* name, IRunnable& body, Process& process);
+      Thread(
+        const char* name,
+        IRunnable& body,
+        Process& process,
+        ThreadPriority priority = ThreadPriority::Normal
+      );
 
       /**
        * @brief Frees the thread's stack.
@@ -91,6 +116,16 @@ namespace Kernel {
        */
       [[nodiscard]] const char* GetName() const {
         return Name;
+      }
+
+      /**
+       * @brief Returns how important the thread is now.
+       * @return
+       *   The priority it was created with, or a higher one while a thread with
+       *   that priority waits for a @ref Mutex that this one holds.
+       */
+      [[nodiscard]] ThreadPriority GetPriority() const {
+        return Priority;
       }
 
       /**
@@ -144,13 +179,98 @@ namespace Kernel {
        */
       Thread* Previous = nullptr;
 
+      /**
+       * @brief The thread below this one in the tree that comes before it. Only
+       *        for @ref BalancedTree.
+       */
+      Thread* Left = nullptr;
+
+      /**
+       * @brief The thread below this one in the tree that comes after it. Only
+       *        for @ref BalancedTree.
+       */
+      Thread* Right = nullptr;
+
+      /**
+       * @brief The thread above this one in the tree. Only for
+       *        @ref BalancedTree.
+       */
+      Thread* Parent = nullptr;
+
+      /**
+       * @brief The height of the tree from this thread down. Only for
+       *        @ref BalancedTree.
+       */
+      UInt32 Height = 0;
+
+      /**
+       * @brief Tells whether the thread comes before another in the
+       *        @ref FairQueue.
+       * @param other The other thread.
+       * @return `true` if its virtual runtime is lower.
+       */
+      [[nodiscard]] bool IsBefore(const Thread& other) const {
+        return VirtualRuntime < other.VirtualRuntime;
+      }
+
+      /**
+       * @brief Does nothing, as the thread keeps no summary of those below it.
+       *        Only for @ref BalancedTree.
+       */
+      void Update() {}
+
     private:
+      friend class FairQueue;
+      friend class Mutex;
+      friend class ReadyQueue;
       friend class Scheduler;
 
       /**
        * @brief The thread's name, for reports.
        */
       const char* Name;
+
+      /**
+       * @brief The priority the thread was created with.
+       */
+      ThreadPriority OwnPriority = ThreadPriority::Normal;
+
+      /**
+       * @brief How important the thread is now; see @ref GetPriority. Guarded
+       *        by the scheduler's lock.
+       */
+      ThreadPriority Priority = ThreadPriority::Normal;
+
+      /**
+       * @brief Whether the thread is in the @ref ReadyQueue. Guarded by the
+       *        scheduler's lock.
+       */
+      bool IsReady = false;
+
+      /**
+       * @brief The time the thread has used the processor, as its priority
+       *        makes it count; see @ref FairQueue. Guarded by the scheduler's
+       *        lock.
+       */
+      UInt64 VirtualRuntime = 0;
+
+      /**
+       * @brief How much of its time slice the thread has used, in parts of a
+       *        tick; see @ref RunTimer. Guarded by the scheduler's lock.
+       */
+      UInt32 TimeUsed = 0;
+
+      /**
+       * @brief The mutexes the thread holds. Guarded by the lock of all
+       *        mutexes.
+       */
+      LinkedList<Mutex> HeldMutexes;
+
+      /**
+       * @brief The mutex the thread waits for, or `nullptr`. Guarded by the
+       *        lock of all mutexes.
+       */
+      Mutex* AwaitedMutex = nullptr;
 
       /**
        * @brief The work the thread does; `nullptr` for the thread that booted

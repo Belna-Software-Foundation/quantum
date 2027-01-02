@@ -10,6 +10,8 @@
 
 #include <functional>
 
+#include <Types.hpp>
+
 namespace Kernel::Testing {
   /**
    * @brief Sets what the calling fake processor does each time it waits for an
@@ -18,4 +20,11 @@ namespace Kernel::Testing {
    *               processor again.
    */
   void SetFakeWaitAction(std::function<void()> action);
+
+  /**
+   * @brief Lets time pass on the calling fake processor, whose cycle counter
+   *        otherwise stands still.
+   * @param cycles The number of clock cycles.
+   */
+  void AdvanceFakeCycles(UInt64 cycles);
 }

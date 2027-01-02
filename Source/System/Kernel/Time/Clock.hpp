@@ -50,7 +50,7 @@ namespace Kernel {
 
       /**
        * @brief Counts a tick of the timer, here and against the running
-       *        thread's time slice.
+       *        thread.
        */
       void HandleTick() override;
 
@@ -75,8 +75,9 @@ namespace Kernel {
        * @brief Stops the calling thread for at least a number of milliseconds.
        * @details
        *   Other threads run meanwhile. The thread is ready again when the time
-       *   is up, but then waits for its turn: up to one
-       *   @ref Scheduler::TimeSlice for each thread that is ready before it.
+       *   is up. It then runs at once if it is more urgent than the running
+       *   thread; see @ref ReadyQueue::IsMoreUrgent. Otherwise it waits for its
+       *   turn, which usually comes within @ref FairQueue::TargetLatency ticks.
        *   Panics if interrupts are disabled, or if the scheduler has not
        *   started.
        * @param milliseconds How long to wait.

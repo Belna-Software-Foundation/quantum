@@ -24,6 +24,11 @@ namespace Kernel::Arch::x86 {
     thread_local bool InterruptsEnabled = true;
 
     /**
+     * @brief The calling fake processor's cycle counter.
+     */
+    thread_local UInt64 CycleCount = 0;
+
+    /**
      * @brief What the calling fake processor does while it waits for an
      *        interrupt, if a test set anything.
      */
@@ -54,6 +59,10 @@ namespace Kernel::Arch::x86 {
     InterruptsEnabled = wereEnabled;
   }
 
+  UInt64 ReadCycleCounter() {
+    return CycleCount;
+  }
+
   void SpinWaitHint() {
     std::this_thread::yield();
   }
@@ -74,5 +83,9 @@ namespace Kernel::Arch::x86 {
 namespace Kernel::Testing {
   void SetFakeWaitAction(std::function<void()> action) {
     Arch::x86::WaitAction = std::move(action);
+  }
+
+  void AdvanceFakeCycles(UInt64 cycles) {
+    Arch::x86::CycleCount += cycles;
   }
 }

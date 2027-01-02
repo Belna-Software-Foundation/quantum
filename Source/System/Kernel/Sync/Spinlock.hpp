@@ -29,6 +29,8 @@ namespace Kernel {
       /**
        * @brief Releases the lock, then re-enables interrupts if they were
        *        enabled when @ref Lock was called.
+       * @details If a thread that was woken meanwhile is more urgent than the
+       *          calling one, it runs first.
        */
       void Unlock();
 

@@ -33,5 +33,11 @@ namespace Kernel {
        *        no threads. Read it with @ref Thread::GetCurrent.
        */
       Thread* CurrentThread = nullptr;
+
+      /**
+       * @brief Whether the running thread should make way for another one as
+       *        soon as it can; see @ref Scheduler::SwitchIfRequested.
+       */
+      bool SwitchRequested = false;
   };
 }

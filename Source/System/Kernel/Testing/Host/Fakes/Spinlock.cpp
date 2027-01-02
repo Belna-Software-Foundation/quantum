@@ -15,6 +15,7 @@
 #include <Arch.hpp>
 #include <Atomic.hpp>
 #include <Sync/Spinlock.hpp>
+#include <Threads/Scheduler.hpp>
 
 namespace Kernel {
   void Spinlock::Lock() {
@@ -28,7 +29,14 @@ namespace Kernel {
   }
 
   void Spinlock::Unlock() {
-    Arch::RestoreInterrupts(UnlockKeepingInterruptsDisabled());
+    bool wereEnabled = UnlockKeepingInterruptsDisabled();
+
+    // The holder may have woken a thread that is more urgent.
+    if (wereEnabled) {
+      Scheduler::SwitchIfRequested();
+    }
+
+    Arch::RestoreInterrupts(wereEnabled);
   }
 
   bool Spinlock::UnlockKeepingInterruptsDisabled() {

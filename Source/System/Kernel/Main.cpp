@@ -32,7 +32,9 @@
 #include <Reference.hpp>
 #include <Result.hpp>
 #include <StringView.hpp>
+#include <Threads/FairQueue.hpp>
 #include <Threads/Scheduler.hpp>
+#include <Threads/ThreadPriority.hpp>
 #include <Time/Clock.hpp>
 #include <Time/TimerDevice.hpp>
 #include <Types.hpp>
@@ -57,9 +59,10 @@ namespace Kernel {
     KeyboardEcho Echo(KernelKeyboard);
 
     /**
-     * @brief The thread that shows on the console what is typed.
+     * @brief The thread that shows on the console what is typed, at once even
+     *        if other threads are busy.
      */
-    Thread EchoThread("Keyboard echo", Echo);
+    Thread EchoThread("Keyboard echo", Echo, ThreadPriority::Input);
 
     /**
      * @brief The name that the archive with the first files has in the
@@ -194,11 +197,30 @@ namespace Kernel {
     };
 
     /**
+     * @brief The work of the urgent thread of @ref CheckPriorities, which only
+     *        notes that it ran.
+     */
+    class UrgentWork final : public IRunnable {
+      public:
+        /**
+         * @brief Whether the thread has run. Accessed atomically.
+         */
+        bool HasRun = false;
+
+        /**
+         * @brief Notes that the thread has run.
+         */
+        void Run() override {
+          AtomicStore(HasRun, true, MemoryOrder::Release);
+        }
+    };
+
+    /**
      * @brief How long each thread of @ref CheckUserSpaces runs, in
      *        milliseconds.
-     * @details Long enough for each to lose the processor at least once.
+     * @details Long enough for each to lose the processor and get it back.
      */
-    constexpr UInt64 UserSpaceCheckTime = 30;
+    constexpr UInt64 UserSpaceCheckTime = 2 * FairQueue::TargetLatency;
 
     /**
      * @brief The work of a thread of @ref CheckUserSpaces, which keeps writing
@@ -605,6 +627,25 @@ namespace Kernel {
     }
 
     /**
+     * @brief Checks that a thread with a real-time priority takes the processor
+     *        from the one that starts it.
+     * @details Needs interrupts enabled. Panics if it does not. Debug builds
+     *          only; release builds leave it out.
+     */
+    [[maybe_unused]] void CheckPriorities() {
+      UrgentWork work;
+      Thread urgent("Urgent", work, ThreadPriority::RealTime);
+
+      if (!KernelScheduler.Start(urgent)) {
+        Panic("Main: no memory for the priority check");
+      } else if (!AtomicLoad(work.HasRun, MemoryOrder::Acquire)) {
+        Panic("Main: an urgent thread had to wait");
+      } else {
+        KernelScheduler.Join(urgent);
+      }
+    }
+
+    /**
      * @brief Counts the free pages of all zones, with none left in the page
      *        cache or kept for range records.
      * @return The number of free pages.
@@ -913,6 +954,7 @@ namespace Kernel {
         CheckClock();
         CheckScheduler();
         CheckTimeSlices();
+        CheckPriorities();
         CheckUserSpaces();
       }
 

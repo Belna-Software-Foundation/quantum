@@ -1,6 +1,6 @@
 /**
  * @file System/Kernel/Threads/Scheduler.hpp
- * @brief Declares the scheduler, which decides which thread runs.
+ * @brief Declares the scheduler, which shares the processor between threads.
  * @author Brandon Belna (bbelna@aol.com)
  * @copyright Copyright 2026 Belna Software Foundation.
  *            Licensed under GNU GPL v2. See LICENSE.md for details.
@@ -9,33 +9,39 @@
 #pragma once
 
 #include <CPU/CPULocal.hpp>
-#include <LinkedList.hpp>
 #include <Memory/KernelAddressSpace.hpp>
 #include <Result.hpp>
 #include <Sync/Spinlock.hpp>
 #include <Threads/IRunnable.hpp>
+#include <Threads/ReadyQueue.hpp>
+#include <Threads/RunTimer.hpp>
 #include <Threads/Thread.hpp>
+#include <Threads/ThreadPriority.hpp>
 #include <Types.hpp>
 
 namespace Kernel {
   /**
    * @brief Shares the processor between threads.
    * @details
-   *   Threads that are ready to run wait in one queue and take turns in order.
+   *   Threads that are ready to run wait in a @ref ReadyQueue, which decides by
+   *   their @ref ThreadPriority which one comes next and how long its turn is.
    *   A thread keeps the processor until it calls @ref Yield, waits for
-   *   something or finishes, or until it has run for @ref TimeSlice ticks and
-   *   another thread is ready. When no thread is ready, the idle thread halts
-   *   the processor until an interrupt makes one ready.
+   *   something or finishes, until its turn is over and another thread is
+   *   ready, or until a more urgent thread becomes ready. When no thread is
+   *   ready, the idle thread halts the processor until an interrupt makes one
+   *   ready.
    *
    *   So a thread can lose the processor between any two instructions, except
    *   while interrupts are disabled. Data that threads share needs a lock: a
    *   @ref Spinlock, which disables them, or a @ref Mutex, which does not.
    *
-   *   An interrupt handler never switches threads itself. The interrupt
-   *   controller would not hear that the interrupt was handled until the
-   *   interrupted thread ran again, and would hold back further interrupts
-   *   until then. Instead, a switch is requested, and @ref HandleInterruptEnd
-   *   makes it once the interrupt is acknowledged.
+   *   Nothing switches threads right when a more urgent one becomes ready,
+   *   since whoever woke it holds a @ref Spinlock or is an interrupt handler.
+   *   Instead, a switch is requested, and @ref SwitchIfRequested makes it at
+   *   the first moment that is safe. For a lock, that is when it is released.
+   *   For an interrupt, it is when the interrupt is acknowledged: otherwise,
+   *   the interrupt controller would hold back further ones until the
+   *   interrupted thread ran again.
    *
    *   @ref Lock is held across every switch: the thread that leaves the
    *   processor takes it, and the thread that comes next releases it. Nothing
@@ -51,13 +57,6 @@ namespace Kernel {
   class Scheduler {
     public:
       /**
-       * @brief The clock ticks a thread may run for while others are ready.
-       * @details The first of them is usually partly over when the thread gets
-       *          the processor.
-       */
-      static constexpr UInt32 TimeSlice = 10;
-
-      /**
        * @brief Starts scheduling on this processor.
        * @details
        *   The code that calls this becomes the first thread, named "Boot", on
@@ -71,8 +70,10 @@ namespace Kernel {
       /**
        * @brief Gives a new thread a stack and lets it run.
        * @details
-       *   The thread runs when its turn comes, not right away. Interrupt
-       *   handlers may call this. Panics if the thread was started before.
+       *   The thread runs when its turn comes. If it is more urgent than the
+       *   calling thread, that is right away, unless the caller holds a
+       *   @ref Spinlock. Interrupt handlers may call this. Panics if the thread
+       *   was started before, or if its priority is not a valid one.
        * @param thread The thread, which must not be destroyed until it is
        *               finished; see @ref Join.
        * @return
@@ -82,11 +83,12 @@ namespace Kernel {
       [[nodiscard]] Result<void> Start(Thread& thread);
 
       /**
-       * @brief Lets the other ready threads run before this one continues.
+       * @brief Lets other ready threads run before this one continues.
        * @details
-       *   Returns at once if no other thread is ready. Panics if interrupts
-       *   are disabled, since the caller then holds a @ref Spinlock or is
-       *   itself an interrupt handler.
+       *   At least one of them does, unless this thread is in the real-time
+       *   band and all of them have a lower priority. Returns at once if no
+       *   other thread is ready. Panics if interrupts are disabled, since the
+       *   caller then holds a @ref Spinlock or is itself an interrupt handler.
        */
       void Yield();
 
@@ -106,29 +108,31 @@ namespace Kernel {
        * @details
        *   A thread whose work returns does this by itself. Objects on the
        *   thread's stack are not destroyed. Panics if interrupts are disabled,
-       *   as @ref Yield does.
+       *   as @ref Yield does, or if the thread holds a @ref Mutex.
        */
       [[noreturn]] void Exit();
 
       /**
-       * @brief Counts a clock tick against the running thread's time slice.
+       * @brief Counts a clock tick against the running thread.
        * @details
        *   The clock's interrupt handler calls this, with interrupts disabled.
-       *   Once the time slice is used up, every tick requests a switch, which
-       *   @ref HandleInterruptEnd makes if another thread is ready. Does
-       *   nothing before @ref Initialize.
+       *   Once the thread's turn is over, every tick requests a switch, which
+       *   @ref SwitchIfRequested makes if another thread is ready. Does nothing
+       *   before @ref Initialize.
        */
       void HandleTick();
 
       /**
-       * @brief Switches threads if the interrupt that just ended asked for it.
+       * @brief Switches threads if the running one should make way.
        * @details
-       *   The arch interrupt code calls this last, after it has told the
-       *   interrupt controller that the interrupt is handled, with interrupts
-       *   still disabled. If it switches, it returns when the interrupted
-       *   thread runs again.
+       *   Call with interrupts disabled and no lock held. The code that handles
+       *   interrupts does so last, after it has told the interrupt controller
+       *   that the interrupt is handled. A @ref Spinlock does so when it is
+       *   released, if that enables interrupts again. If this switches, it
+       *   returns when the calling thread runs again. Does nothing before
+       *   @ref Initialize.
        */
-      void HandleInterruptEnd();
+      static void SwitchIfRequested();
 
       /**
        * @brief Stops running the calling thread until @ref Unblock.
@@ -150,6 +154,17 @@ namespace Kernel {
        */
       void Unblock(Thread& thread);
 
+      /**
+       * @brief Changes how important a thread is now.
+       * @details
+       *   For locks, through which a thread lends its priority to the one it
+       *   waits for. If the thread is ready and now more urgent than the
+       *   running one, it takes the processor.
+       * @param thread The thread, which was started and has not finished.
+       * @param priority The new priority.
+       */
+      void SetPriority(Thread& thread, ThreadPriority priority);
+
     private:
       /**
        * @brief What a processor does when no thread is ready.
@@ -168,7 +183,7 @@ namespace Kernel {
       struct ProcessorThreads {
           /**
            * @brief The thread that runs when no other is ready. It is never in
-           *        @ref ReadyThreads.
+           *        @ref Ready.
            */
           Thread* Idle = nullptr;
 
@@ -179,15 +194,9 @@ namespace Kernel {
           Thread* Exiting = nullptr;
 
           /**
-           * @brief Whether to switch threads when the current interrupt ends.
+           * @brief Measures how long the running thread has run.
            */
-          bool SwitchRequested = false;
-
-          /**
-           * @brief The ticks of its time slice the running thread has used, at
-           *        most @ref TimeSlice.
-           */
-          UInt32 TicksUsed = 0;
+          RunTimer Timer;
       };
 
       /**
@@ -209,12 +218,12 @@ namespace Kernel {
       /**
        * @brief The boot processor's idle thread.
        */
-      Thread IdleThread {"Idle", IdleBody};
+      Thread IdleThread {"Idle", IdleBody, ThreadPriority::Idle};
 
       /**
-       * @brief The threads that are ready to run, the next one first.
+       * @brief The threads that are ready to run.
        */
-      LinkedList<Thread> ReadyThreads;
+      ReadyQueue Ready;
 
       /**
        * @brief Each processor's threads.
@@ -224,7 +233,7 @@ namespace Kernel {
       CPULocal<ProcessorThreads> Processors;
 
       /**
-       * @brief Guards @ref ReadyThreads, and is held across every switch.
+       * @brief Guards @ref Ready, and is held across every switch.
        * @details Interrupts are always disabled before it is taken for a
        *          switch, so releasing it on another thread does not enable
        *          them.
@@ -246,32 +255,41 @@ namespace Kernel {
       static void RequireSwitchable();
 
       /**
-       * @brief Puts a thread at the back of the queue of ready threads, and
-       *        requests a switch to it if the processor is idle.
-       * @details @ref Lock must be held.
-       * @param thread The thread.
+       * @brief Counts the time since the last call against the calling thread.
+       * @details @ref Lock must be held, and the thread not be in @ref Ready.
+       *          The idle thread's time is not counted.
        */
-      void AddReady(Thread& thread);
+      void ChargeCurrent();
+
+      /**
+       * @brief Makes way for another thread, if one is ready.
+       * @details Interrupts must be disabled. Returns when the calling thread
+       *          runs again.
+       */
+      void SwitchNow();
+
+      /**
+       * @brief Requests a switch if a thread that became ready should not wait
+       *        until the running one's turn is over.
+       * @details @ref Lock must be held.
+       * @param thread The thread, which is in @ref Ready.
+       */
+      void RequestSwitchTo(const Thread& thread);
 
       /**
        * @brief Takes the thread to run when the current one stops running.
        * @details @ref Lock must be held.
-       * @return The first ready thread, now off the queue, or the idle thread.
+       * @return The thread that @ref Ready chooses, or the idle thread if none
+       *         is ready.
        */
       [[nodiscard]] Thread& TakeNext();
-
-      /**
-       * @brief Switches to the next ready thread, if there is one, and puts
-       *        the current one at the back of the queue.
-       * @details Interrupts must be disabled, and @ref Lock free.
-       */
-      void SwitchToNext();
 
       /**
        * @brief Switches this processor to another thread.
        * @details Interrupts must be disabled, and @ref Lock held. Returns, with
        *          the lock released, when the current thread runs again.
-       * @param next The thread to run.
+       * @param next The thread to run. If it is the current one, this only
+       *             releases the lock.
        */
       void SwitchTo(Thread& next);
 

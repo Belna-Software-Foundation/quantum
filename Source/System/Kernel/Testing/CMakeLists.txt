@@ -113,7 +113,11 @@ add_library(
   ${KernelDirectory}/Processes/SystemCalls.cpp
   ${KernelDirectory}/Sync/Mutex.cpp
   ${KernelDirectory}/Sync/Semaphore.cpp
+  ${KernelDirectory}/Threads/FairQueue.cpp
   ${KernelDirectory}/Threads/KernelStack.cpp
+  ${KernelDirectory}/Threads/ReadyQueue.cpp
+  ${KernelDirectory}/Threads/RealTimeQueue.cpp
+  ${KernelDirectory}/Threads/RunTimer.cpp
   ${KernelDirectory}/Threads/Scheduler.cpp
   ${KernelDirectory}/Threads/Thread.cpp
   ${KernelDirectory}/Threads/WaitQueue.cpp
@@ -174,7 +178,11 @@ add_executable(
   Host/Sync/MutexTests.cpp
   Host/Sync/SemaphoreTests.cpp
   Host/Sync/SpinlockTests.cpp
+  Host/Threads/FairQueueTests.cpp
   Host/Threads/KernelStackTests.cpp
+  Host/Threads/ReadyQueueTests.cpp
+  Host/Threads/RealTimeQueueTests.cpp
+  Host/Threads/RunTimerTests.cpp
   Host/Threads/SchedulerTests.cpp
   Host/Threads/WaitQueueTests.cpp
   Host/Time/ClockTests.cpp

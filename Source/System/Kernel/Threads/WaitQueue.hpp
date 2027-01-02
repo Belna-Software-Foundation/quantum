@@ -11,6 +11,7 @@
 #include <LinkedList.hpp>
 #include <Sync/Spinlock.hpp>
 #include <Threads/Thread.hpp>
+#include <Threads/ThreadPriority.hpp>
 #include <Types.hpp>
 
 namespace Kernel {
@@ -80,6 +81,13 @@ namespace Kernel {
       [[nodiscard]] bool IsEmpty() const {
         return Waiting.IsEmpty();
       }
+
+      /**
+       * @brief Returns the highest priority of the waiting threads.
+       * @details Panics if the lock is not held.
+       * @return The priority, or the lowest there is if no thread is waiting.
+       */
+      [[nodiscard]] ThreadPriority GetHighestPriority() const;
 
     private:
       /**

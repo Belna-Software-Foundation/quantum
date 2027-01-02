@@ -26,6 +26,12 @@ namespace Kernel {
    *   @ref MutexGuard does so at the end of a scope. The mutex goes to waiting
    *   threads in the order they came, so none of them waits forever.
    *
+   *   While threads wait, the holder has the highest of their priorities, if
+   *   that is higher than its own. Otherwise, an urgent thread could wait for
+   *   one that never gets the processor, because threads in between keep it
+   *   busy. If the holder itself waits for another mutex, the priority also
+   *   goes to the thread that holds that one, and so on.
+   *
    *   Must not be destroyed while a thread holds it or waits for it.
    */
   class Mutex {
@@ -38,9 +44,11 @@ namespace Kernel {
       /**
        * @brief Takes the mutex, waiting until it is free.
        * @details
-       *   Panics if the calling thread holds it already, if interrupts are
-       *   disabled, since the caller then holds a @ref Spinlock or is an
-       *   interrupt handler, or if the scheduler has not started.
+       *   Panics if the calling thread holds it already, or if it would wait
+       *   forever, because its holder waits for a mutex that the calling thread
+       *   holds. Also panics if interrupts are disabled, since the caller then
+       *   holds a @ref Spinlock or is an interrupt handler, or if the scheduler
+       *   has not started.
        */
       void Lock();
 
@@ -60,11 +68,26 @@ namespace Kernel {
        */
       void Unlock();
 
+      /**
+       * @brief The next mutex that the same thread holds. Only for
+       *        @ref LinkedList.
+       */
+      Mutex* Next = nullptr;
+
+      /**
+       * @brief The previous mutex that the same thread holds. Only for
+       *        @ref LinkedList.
+       */
+      Mutex* Previous = nullptr;
+
     private:
       /**
-       * @brief Guards the other members.
+       * @brief Guards the other members of all mutexes, and what threads know
+       *        about them.
+       * @details One lock for all, since a priority can pass from mutex to
+       *          mutex. It is only held for a few instructions.
        */
-      Spinlock StateLock;
+      static Spinlock StateLock;
 
       /**
        * @brief The thread that holds the mutex, or `nullptr` if it is free.
@@ -82,5 +105,29 @@ namespace Kernel {
        * @return The thread.
        */
       [[nodiscard]] static Thread& RequireThread();
+
+      /**
+       * @brief Gives the calling thread's priority to the holder, and to the
+       *        threads that the holder waits for.
+       * @details @ref StateLock must be held. Panics if the calling thread is
+       *          one of them.
+       * @param current The calling thread, which is about to wait.
+       */
+      void LendPriority(const Thread& current);
+
+      /**
+       * @brief Makes a thread the holder.
+       * @details @ref StateLock must be held.
+       * @param thread The thread, which no longer waits for the mutex.
+       */
+      void SetOwner(Thread& thread);
+
+      /**
+       * @brief Gives a thread the priority that it should have: its own, or the
+       *        highest of the threads that wait for its mutexes.
+       * @details @ref StateLock must be held.
+       * @param thread The thread.
+       */
+      static void UpdatePriority(Thread& thread);
   };
 }

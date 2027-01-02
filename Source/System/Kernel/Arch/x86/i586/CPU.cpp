@@ -10,6 +10,7 @@
 #include <Arch/x86/i586/DescriptorTables.hpp>
 #include <Arch/x86/i586/Interrupts/Exceptions.hpp>
 #include <Debug.hpp>
+#include <Panic.hpp>
 #include <Types.hpp>
 
 namespace Kernel::Arch::x86 {
@@ -24,6 +25,31 @@ namespace Kernel::Arch::x86 {
      *        raise an exception.
      */
     constexpr UInt32 ControlRegister0Emulation = 1 << 2;
+
+    /**
+     * @brief The number of the `CPUID` query for the processor's features.
+     */
+    constexpr UInt32 FeatureQuery = 1;
+
+    /**
+     * @brief The feature flag (`TSC`) of processors that count their cycles.
+     */
+    constexpr UInt32 FeatureCycleCounter = 1 << 4;
+
+    /**
+     * @brief Panics if the processor does not count its cycles, which the
+     *        scheduler needs.
+     */
+    void RequireCycleCounter() {
+      UInt32 query = FeatureQuery;
+      UInt32 features;
+
+      asm volatile("cpuid" : "+a"(query), "=d"(features) : : "ebx", "ecx");
+
+      if ((features & FeatureCycleCounter) == 0) {
+        Panic("CPU: the processor has no cycle counter");
+      }
+    }
 
     /**
      * @brief Makes floating-point instructions raise an exception.
@@ -43,6 +69,7 @@ namespace Kernel::Arch::x86 {
 
   void InitializeCPU() {
     InitializeDescriptorTables();
+    RequireCycleCounter();
     DisableFloatingPoint();
 
     if constexpr (IsDebugBuild) {

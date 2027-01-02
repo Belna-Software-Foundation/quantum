@@ -84,7 +84,11 @@ add_library(
   Sync/Mutex.cpp
   Sync/Semaphore.cpp
   Sync/Spinlock.cpp
+  Threads/FairQueue.cpp
   Threads/KernelStack.cpp
+  Threads/ReadyQueue.cpp
+  Threads/RealTimeQueue.cpp
+  Threads/RunTimer.cpp
   Threads/Scheduler.cpp
   Threads/Thread.cpp
   Threads/WaitQueue.cpp

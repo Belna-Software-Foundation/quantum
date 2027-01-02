@@ -14,6 +14,7 @@
 #include <Testing/Framework/Test.hpp>
 #include <Testing/Host/Memory/PageAllocatorTesting.hpp>
 #include <Testing/Host/Processes/ProcessMachine.hpp>
+#include <Threads/FairQueue.hpp>
 
 using namespace Kernel;
 using namespace Kernel::Testing;
@@ -99,7 +100,7 @@ TEST(ProcessesRunSideBySide) {
 
       *value = argument;
 
-      for (UInt32 tick = 0; tick < 20 * Scheduler::TimeSlice; ++tick) {
+      for (UInt32 tick = 0; tick < 20 * FairQueue::TargetLatency; ++tick) {
         machine.Tick();
 
         Expect(*value == argument);
